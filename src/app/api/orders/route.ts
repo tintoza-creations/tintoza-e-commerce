@@ -5,10 +5,10 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get('userId') || undefined;
-    const orders = db.getOrders(userId);
+    const orders = await db.getOrders(userId);
     return NextResponse.json({ success: true, orders });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to fetch orders' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to fetch orders' }, { status: 500 });
   }
 }
 
@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Missing required order details' }, { status: 400 });
     }
 
-    const newOrder = db.createOrder({
+    const newOrder = await db.createOrder({
       userId,
       customerName: customerName || 'Valued Collector',
       customerEmail,
@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
     });
 
     return NextResponse.json({ success: true, order: newOrder }, { status: 201 });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to create order' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to create order' }, { status: 500 });
   }
 }

@@ -3,10 +3,10 @@ import { db } from '@/lib/db';
 
 export async function GET() {
   try {
-    const inquiries = db.getInquiries();
+    const inquiries = await db.getInquiries();
     return NextResponse.json({ success: true, inquiries });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to fetch custom inquiries' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to fetch custom inquiries' }, { status: 500 });
   }
 }
 
@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Name and email are required' }, { status: 400 });
     }
 
-    const inquiry = db.createInquiry({
+    const inquiry = await db.createInquiry({
       name,
       email,
       phone: phone || '',
@@ -33,8 +33,8 @@ export async function POST(request: NextRequest) {
     });
 
     return NextResponse.json({ success: true, inquiry }, { status: 201 });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to submit inquiry' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to submit inquiry' }, { status: 500 });
   }
 }
 
@@ -44,9 +44,9 @@ export async function PUT(request: NextRequest) {
     if (!id || !status) {
       return NextResponse.json({ success: false, error: 'Inquiry ID and status required' }, { status: 400 });
     }
-    const updated = db.updateInquiryStatus(id, status);
+    const updated = await db.updateInquiryStatus(id, status);
     return NextResponse.json({ success: true, inquiry: updated });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to update inquiry status' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to update inquiry status' }, { status: 500 });
   }
 }

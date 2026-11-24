@@ -8,19 +8,19 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Name and email are required' }, { status: 400 });
     }
 
-    const existing = db.findUserByEmail(email);
+    const existing = await db.findUserByEmail(email);
     if (existing) {
       return NextResponse.json({ success: true, user: existing, message: 'Account exists, signed in' });
     }
 
-    const newUser = db.createUser({
+    const newUser = await db.createUser({
       name,
       email,
       phone
     });
 
     return NextResponse.json({ success: true, user: newUser }, { status: 201 });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Registration failed' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Registration failed' }, { status: 500 });
   }
 }

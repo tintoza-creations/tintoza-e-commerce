@@ -1,11 +1,10 @@
 'use client';
 
-import React, { useState, useMemo, Suspense } from 'react';
+import React, { useState, useMemo, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Filter, SlidersHorizontal, Search, ArrowUpDown } from 'lucide-react';
+import { Filter, SlidersHorizontal, Search, ArrowUpDown, Loader2 } from 'lucide-react';
 import ProductCard from '@/components/ProductCard';
 import ProductQuickView from '@/components/ProductQuickView';
-import { INITIAL_PRODUCTS } from '@/data/products';
 import { Product, ProductCategory } from '@/types';
 import { useWishlist } from '@/context/WishlistContext';
 
@@ -17,6 +16,8 @@ function ShopContent() {
 
   const { wishlist } = useWishlist();
 
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
   const [category, setCategory] = useState<string>(initialCategory);
   const [search, setSearch] = useState<string>(initialSearch);
   const [sortBy, setSortBy] = useState<string>('featured');
@@ -24,9 +25,21 @@ function ShopContent() {
   const [priceRange, setPriceRange] = useState<number>(50000);
   const [showWishlistOnly, setShowWishlistOnly] = useState<boolean>(initialFilter === 'wishlist');
 
+  useEffect(() => {
+    fetch('/api/products')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && data.products) {
+          setProducts(data.products);
+        }
+      })
+      .catch((err) => console.error('Failed to load products from database:', err))
+      .finally(() => setLoading(false));
+  }, []);
+
   // Filter and Sort Logic
   const filteredProducts = useMemo(() => {
-    let list = [...INITIAL_PRODUCTS];
+    let list = [...products];
 
     if (showWishlistOnly) {
       const wishlistIds = new Set(wishlist.map((w) => w.id));

@@ -1,17 +1,28 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Palette, Sparkles, ArrowRight } from 'lucide-react';
+import { Palette, Sparkles, ArrowRight, Loader2 } from 'lucide-react';
 import ProductCard from '@/components/ProductCard';
 import ProductQuickView from '@/components/ProductQuickView';
-import { INITIAL_PRODUCTS } from '@/data/products';
 import { Product } from '@/types';
 
 export default function CanvasArtPage() {
   const [selectedQuickView, setSelectedQuickView] = useState<Product | null>(null);
+  const [canvasProducts, setCanvasProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const canvasProducts = INITIAL_PRODUCTS.filter((p) => p.category === 'canvas');
+  useEffect(() => {
+    fetch('/api/products?category=canvas')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && data.products) {
+          setCanvasProducts(data.products);
+        }
+      })
+      .catch((err) => console.error('Failed to load canvas artworks from database:', err))
+      .finally(() => setLoading(false));
+  }, []);
 
   return (
     <div className="bg-[#F8F1E6] min-h-screen py-12 sm:py-20">

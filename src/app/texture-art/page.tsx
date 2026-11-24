@@ -1,17 +1,28 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Sparkles, Layers, Box, ArrowRight } from 'lucide-react';
+import { Sparkles, Layers, Box, ArrowRight, Loader2 } from 'lucide-react';
 import ProductCard from '@/components/ProductCard';
 import ProductQuickView from '@/components/ProductQuickView';
-import { INITIAL_PRODUCTS } from '@/data/products';
 import { Product } from '@/types';
 
 export default function TextureArtPage() {
   const [selectedQuickView, setSelectedQuickView] = useState<Product | null>(null);
+  const [textureProducts, setTextureProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const textureProducts = INITIAL_PRODUCTS.filter((p) => p.category === 'texture');
+  useEffect(() => {
+    fetch('/api/products?category=texture')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && data.products) {
+          setTextureProducts(data.products);
+        }
+      })
+      .catch((err) => console.error('Failed to load texture artworks from database:', err))
+      .finally(() => setLoading(false));
+  }, []);
 
   return (
     <div className="bg-[#F8F1E6] min-h-screen py-12 sm:py-20">

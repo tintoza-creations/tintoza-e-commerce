@@ -3,11 +3,11 @@ import { db } from '@/lib/db';
 
 export async function GET() {
   try {
-    const expenses = db.getExpenses();
+    const expenses = await db.getExpenses();
     const totalExpenses = expenses.reduce((sum, e) => sum + (e.amount || 0), 0);
     return NextResponse.json({ success: true, totalExpenses, expenses });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to fetch studio expenses' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to fetch studio expenses' }, { status: 500 });
   }
 }
 
@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Expense title and amount are required' }, { status: 400 });
     }
 
-    const newExpense = db.addExpense({
+    const newExpense = await db.addExpense({
       title,
       category: category || 'Raw Materials',
       amount: Number(amount),
@@ -29,8 +29,8 @@ export async function POST(request: NextRequest) {
     });
 
     return NextResponse.json({ success: true, expense: newExpense }, { status: 201 });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to record expense' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to record expense' }, { status: 500 });
   }
 }
 
@@ -39,9 +39,9 @@ export async function DELETE(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     if (!id) return NextResponse.json({ success: false, error: 'Expense ID required' }, { status: 400 });
-    db.deleteExpense(id);
+    await db.deleteExpense(id);
     return NextResponse.json({ success: true, message: 'Expense deleted' });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to delete expense' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to delete expense' }, { status: 500 });
   }
 }

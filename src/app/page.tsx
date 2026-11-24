@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { ArrowRight, Sparkles } from 'lucide-react';
+import { ArrowRight, Sparkles, Loader2 } from 'lucide-react';
 import HeroSection from '@/components/HeroSection';
 import FeatureBar from '@/components/FeatureBar';
 import CollectionsGrid from '@/components/CollectionsGrid';
@@ -11,15 +11,28 @@ import ProductQuickView from '@/components/ProductQuickView';
 import WhyChooseUs from '@/components/WhyChooseUs';
 import Testimonials from '@/components/Testimonials';
 import InstagramFeed from '@/components/InstagramFeed';
-import { INITIAL_PRODUCTS } from '@/data/products';
 import { Product, ProductCategory } from '@/types';
 
 export default function HomePage() {
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
   const [selectedQuickView, setSelectedQuickView] = useState<Product | null>(null);
   const [activeCategory, setActiveCategory] = useState<string>('all');
 
+  useEffect(() => {
+    fetch('/api/products')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && data.products) {
+          setProducts(data.products);
+        }
+      })
+      .catch((err) => console.error('Failed to load products from database:', err))
+      .finally(() => setLoading(false));
+  }, []);
+
   // Filter products for the Best-Selling & Curated Artworks section
-  const filteredProducts = INITIAL_PRODUCTS.filter((product) => {
+  const filteredProducts = products.filter((product) => {
     if (activeCategory === 'all') return true;
     return product.category === activeCategory;
   });

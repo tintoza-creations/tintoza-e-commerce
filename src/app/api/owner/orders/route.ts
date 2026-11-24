@@ -3,10 +3,10 @@ import { db } from '@/lib/db';
 
 export async function GET() {
   try {
-    const orders = db.getOrders();
+    const orders = await db.getOrders();
     return NextResponse.json({ success: true, count: orders.length, orders });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to fetch orders' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to fetch orders' }, { status: 500 });
   }
 }
 
@@ -16,9 +16,9 @@ export async function PUT(request: NextRequest) {
     if (!orderId || !status) {
       return NextResponse.json({ success: false, error: 'Order ID and status required' }, { status: 400 });
     }
-    const updated = db.updateOrderStatus(orderId, status);
+    const updated = await db.updateOrderStatus(orderId, status);
     return NextResponse.json({ success: true, order: updated });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to update order status' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to update order status' }, { status: 500 });
   }
 }

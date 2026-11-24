@@ -3,10 +3,10 @@ import { db } from '@/lib/db';
 
 export async function GET() {
   try {
-    const products = db.getProducts();
+    const products = await db.getProducts();
     return NextResponse.json({ success: true, count: products.length, products });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to fetch products' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to fetch products' }, { status: 500 });
   }
 }
 
@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Artwork title, category and price are required' }, { status: 400 });
     }
 
-    const newProduct = db.addProduct({
+    const newProduct = await db.addProduct({
       name,
       category,
       categoryLabel: categoryLabel || (category === 'texture' ? 'Texture Art' : category === 'thread' ? 'Thread Art' : 'Canvas Art'),
@@ -40,8 +40,8 @@ export async function POST(request: NextRequest) {
     });
 
     return NextResponse.json({ success: true, product: newProduct }, { status: 201 });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to create product' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to create product' }, { status: 500 });
   }
 }
 
@@ -49,10 +49,10 @@ export async function PUT(request: NextRequest) {
   try {
     const { id, ...updates } = await request.json();
     if (!id) return NextResponse.json({ success: false, error: 'Product ID required' }, { status: 400 });
-    const updated = db.updateProduct(id, updates);
+    const updated = await db.updateProduct(id, updates);
     return NextResponse.json({ success: true, product: updated });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to update product' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to update product' }, { status: 500 });
   }
 }
 
@@ -61,9 +61,9 @@ export async function DELETE(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     if (!id) return NextResponse.json({ success: false, error: 'Product ID required' }, { status: 400 });
-    db.deleteProduct(id);
+    await db.deleteProduct(id);
     return NextResponse.json({ success: true, message: 'Product removed' });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to delete product' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to delete product' }, { status: 500 });
   }
 }

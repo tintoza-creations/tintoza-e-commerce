@@ -8,17 +8,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Email is required' }, { status: 400 });
     }
 
-    let user = db.findUserByEmail(email);
+    let user = await db.findUserByEmail(email);
     if (!user) {
-      // Auto-register friendly flow for website patrons
-      user = db.createUser({
+      user = await db.createUser({
         name: name || email.split('@')[0],
         email
       });
     }
 
     return NextResponse.json({ success: true, user });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Sign in failed' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Sign in failed' }, { status: 500 });
   }
 }

@@ -1,17 +1,28 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Sparkles, Compass, ArrowRight } from 'lucide-react';
+import { Sparkles, Compass, ArrowRight, Loader2 } from 'lucide-react';
 import ProductCard from '@/components/ProductCard';
 import ProductQuickView from '@/components/ProductQuickView';
-import { INITIAL_PRODUCTS } from '@/data/products';
 import { Product } from '@/types';
 
 export default function ThreadArtPage() {
   const [selectedQuickView, setSelectedQuickView] = useState<Product | null>(null);
+  const [threadProducts, setThreadProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const threadProducts = INITIAL_PRODUCTS.filter((p) => p.category === 'thread');
+  useEffect(() => {
+    fetch('/api/products?category=thread')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && data.products) {
+          setThreadProducts(data.products);
+        }
+      })
+      .catch((err) => console.error('Failed to load thread artworks from database:', err))
+      .finally(() => setLoading(false));
+  }, []);
 
   return (
     <div className="bg-[#F8F1E6] min-h-screen py-12 sm:py-20">

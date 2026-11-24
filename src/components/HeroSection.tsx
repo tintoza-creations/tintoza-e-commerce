@@ -1,16 +1,27 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Sparkles, Eye, ShoppingBag } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
-import { INITIAL_PRODUCTS } from '@/data/products';
+import { Product } from '@/types';
 import { formatINR } from '@/lib/utils';
 
 export default function HeroSection() {
   const { addItem } = useCart();
   const [showHotspot, setShowHotspot] = useState(false);
-  const heroProduct = INITIAL_PRODUCTS[0]; // "Arch of Serenity 3D Painting"
+  const [heroProduct, setHeroProduct] = useState<Product | null>(null);
+
+  useEffect(() => {
+    fetch('/api/products?featured=true')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && data.products && data.products.length > 0) {
+          setHeroProduct(data.products[0]);
+        }
+      })
+      .catch((err) => console.error('Failed to load hero artwork:', err));
+  }, []);
 
   return (
     <section className="relative overflow-hidden bg-[#F8F1E6] pt-6 pb-12 sm:pt-10 sm:pb-20 lg:pt-14 lg:pb-24">
@@ -111,7 +122,7 @@ export default function HeroSection() {
                     </button>
 
                     {/* Hotspot Popover Card */}
-                    {showHotspot && (
+                    {showHotspot && heroProduct && (
                       <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-3 w-64 bg-[#FAF6F0] p-4 rounded-xl shadow-2xl border border-[#DEC49E] z-30 animate-fadeIn">
                         <div className="text-xs uppercase tracking-widest text-[#C9A67A] font-semibold mb-1">
                           Signature Archival Piece

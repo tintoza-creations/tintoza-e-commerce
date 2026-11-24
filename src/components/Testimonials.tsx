@@ -1,21 +1,37 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Star, Quote, ChevronLeft, ChevronRight, CheckCircle } from 'lucide-react';
-import { INITIAL_REVIEWS } from '@/data/products';
+import { Review } from '@/types';
 
 export default function Testimonials() {
+  const [reviews, setReviews] = useState<Review[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
 
+  useEffect(() => {
+    fetch('/api/reviews')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && data.reviews && data.reviews.length > 0) {
+          setReviews(data.reviews);
+        }
+      })
+      .catch((err) => console.error('Failed to load testimonials from database:', err));
+  }, []);
+
   const prevReview = () => {
-    setActiveIndex((prev) => (prev === 0 ? INITIAL_REVIEWS.length - 1 : prev - 1));
+    setActiveIndex((prev) => (prev === 0 ? Math.max(0, reviews.length - 1) : prev - 1));
   };
 
   const nextReview = () => {
-    setActiveIndex((prev) => (prev === INITIAL_REVIEWS.length - 1 ? 0 : prev + 1));
+    setActiveIndex((prev) => (prev >= reviews.length - 1 ? 0 : prev + 1));
   };
 
-  const current = INITIAL_REVIEWS[activeIndex];
+  if (!reviews || reviews.length === 0) {
+    return null;
+  }
+
+  const current = reviews[activeIndex] || reviews[0];
 
   return (
     <section className="py-20 sm:py-28 bg-[#F8F1E6] relative overflow-hidden">
@@ -83,7 +99,7 @@ export default function Testimonials() {
               <ChevronLeft className="w-4 h-4" />
             </button>
             <div className="flex gap-2">
-              {INITIAL_REVIEWS.map((_, i) => (
+              {reviews.map((_, i) => (
                 <button
                   key={i}
                   onClick={() => setActiveIndex(i)}

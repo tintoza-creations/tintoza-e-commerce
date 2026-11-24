@@ -6,13 +6,13 @@ export async function GET(
   { params }: { params: { id: string } }
 ) {
   try {
-    const product = db.getProductById(params.id);
+    const product = await db.getProductById(params.id);
     if (!product) {
       return NextResponse.json({ success: false, error: 'Product not found' }, { status: 404 });
     }
-    const reviews = db.getReviews(product.id);
+    const reviews = await db.getReviews(product.id);
     return NextResponse.json({ success: true, product, reviews });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to fetch product' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to fetch product' }, { status: 500 });
   }
 }
