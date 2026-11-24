@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { ExpenseCategory } from '@/types';
 
 export async function GET() {
   try {
@@ -22,7 +23,7 @@ export async function POST(request: NextRequest) {
 
     const newExpense = await db.addExpense({
       title,
-      category: category || 'Raw Materials',
+      category: category || ExpenseCategory.RAW_MATERIALS,
       amount: Number(amount),
       date: date || new Date().toISOString().split('T')[0],
       notes: notes || ''

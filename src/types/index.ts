@@ -104,10 +104,23 @@ export interface Review {
   verifiedBuyer: boolean;
 }
 
+export enum ExpenseCategory {
+  RAW_MATERIALS = 'Raw Materials & Plaster',
+  WOOD_STRETCHER_BARS = 'Wood & Stretcher Bars',
+  FRAMING = 'Framing & Float Frames',
+  PACKAGING = 'Packaging & Wooden Crates',
+  STUDIO_RENT = 'Studio Rent & Utilities',
+  MARKETING = 'Marketing & Exhibitions',
+  SHIPPING = 'Shipping & Logistics',
+  OTHER = 'Other Studio Expense',
+}
+
+export type ExpenseCategoryType = ExpenseCategory | string;
+
 export interface StudioExpense {
   id: string;
   title: string;
-  category: 'Raw Materials' | 'Wood & Stretcher Bars' | 'Framing' | 'Packaging & Wooden Crates' | 'Studio Rent & Utilities' | 'Marketing & Exhibitions';
+  category: ExpenseCategoryType;
   amount: number;
   date: string;
   notes?: string;

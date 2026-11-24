@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
-import { Product, Order, StudioExpense, ClientRecord, CustomOrderInquiry } from '@/types';
+import { Product, Order, StudioExpense, ExpenseCategory, ExpenseCategoryType, ClientRecord, CustomOrderInquiry } from '@/types';
 import { formatINR } from '@/lib/utils';
 import {
   Package,
@@ -84,10 +84,21 @@ export default function OwnerPortalPage() {
   // Expense modal & form states
   const [isAddExpenseOpen, setIsAddExpenseOpen] = useState(false);
   const [expenseTitle, setExpenseTitle] = useState('');
-  const [expenseCategory, setExpenseCategory] = useState<StudioExpense['category']>('Raw Materials');
+  const [expenseCategory, setExpenseCategory] = useState<string>(ExpenseCategory.RAW_MATERIALS);
+  const [customCategoryInput, setCustomCategoryInput] = useState('');
+  const [customCategories, setCustomCategories] = useState<string[]>([]);
+  const [expenseCategoryFilter, setExpenseCategoryFilter] = useState<string>('all');
   const [expenseAmount, setExpenseAmount] = useState('');
   const [expenseDate, setExpenseDate] = useState(new Date().toISOString().split('T')[0]);
   const [expenseNotes, setExpenseNotes] = useState('');
+
+  // Dynamic categories: Predefined enum categories + categories in existing DB expenses + custom categories added
+  const availableExpenseCategories = useMemo(() => {
+    const enumCats = Object.values(ExpenseCategory) as string[];
+    const dbCats = expenses.map(e => e.category).filter(Boolean);
+    const combined = [...enumCats, ...dbCats, ...customCategories];
+    return Array.from(new Set(combined));
+  }, [expenses, customCategories]);
 
   // Curated photo suggestions for easy artwork adding
   const sampleArtworkImages = [
@@ -251,8 +262,13 @@ export default function OwnerPortalPage() {
   // Add Expense handler
   const handleAddExpense = async (e: React.FormEvent) => {
     e.preventDefault();
+    const finalCategory = (expenseCategory === '__custom__' ? customCategoryInput.trim() : expenseCategory) || ExpenseCategory.RAW_MATERIALS;
     if (!expenseTitle || !expenseAmount) {
       alert('Please provide expense title and amount');
+      return;
+    }
+    if (expenseCategory === '__custom__' && !customCategoryInput.trim()) {
+      alert('Please enter a custom category name');
       return;
     }
 
@@ -262,7 +278,7 @@ export default function OwnerPortalPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           title: expenseTitle,
-          category: expenseCategory,
+          category: finalCategory,
           amount: Number(expenseAmount),
           date: expenseDate,
           notes: expenseNotes
@@ -275,6 +291,9 @@ export default function OwnerPortalPage() {
         setExpenseTitle('');
         setExpenseAmount('');
         setExpenseNotes('');
+        setCustomCategoryInput('');
+        setCustomCategories(prev => Array.from(new Set([...prev, finalCategory])));
+        setExpenseCategory(finalCategory);
         fetchAllData();
       } else {
         alert(data.error || 'Failed to record expense');
@@ -976,12 +995,29 @@ export default function OwnerPortalPage() {
 
               {/* Expense Ledger Table */}
               <div className="bg-white rounded-3xl border border-tintoza-gold/30 overflow-hidden shadow-sm">
-                <div className="p-5 border-b border-tintoza-gold/20 flex items-center justify-between">
-                  <div className="font-serif text-base font-medium text-tintoza-brown">Studio Expense Ledger</div>
+                <div className="p-5 border-b border-tintoza-gold/20 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="font-serif text-base font-medium text-tintoza-brown">Studio Expense Ledger</div>
+                    <select
+                      value={expenseCategoryFilter}
+                      onChange={(e) => setExpenseCategoryFilter(e.target.value)}
+                      className="px-3 py-1 rounded-xl bg-tintoza-ivory/70 border border-tintoza-gold/30 text-xs text-tintoza-brown focus:outline-none"
+                    >
+                      <option value="all">All Categories ({expenses.length})</option>
+                      {availableExpenseCategories.map((cat) => {
+                        const count = expenses.filter(e => e.category === cat).length;
+                        return (
+                          <option key={cat} value={cat}>
+                            {cat} {count > 0 ? `(${count})` : ''}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
                   <button
                     type="button"
                     onClick={() => setIsAddExpenseOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-tintoza-brown text-tintoza-ivory text-xs font-medium hover:bg-tintoza-brown/90"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-tintoza-brown text-tintoza-ivory text-xs font-medium hover:bg-tintoza-brown/90 shadow-sm"
                   >
                     <Plus className="w-3.5 h-3.5 text-tintoza-gold" />
                     <span>Record Expense</span>
@@ -1001,7 +1037,9 @@ export default function OwnerPortalPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-tintoza-beige/60">
-                      {expenses.map(exp => (
+                      {expenses
+                        .filter(exp => expenseCategoryFilter === 'all' || exp.category === expenseCategoryFilter)
+                        .map(exp => (
                         <tr key={exp.id} className="hover:bg-tintoza-ivory/40 transition-colors">
                           <td className="p-4 pl-6 font-mono text-tintoza-brown/70">{exp.date}</td>
                           <td className="p-4 font-medium text-tintoza-brown">{exp.title}</td>
@@ -1383,21 +1421,66 @@ export default function OwnerPortalPage() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs uppercase tracking-wider text-tintoza-brown/70 font-medium mb-1.5">
-                    Category *
-                  </label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs uppercase tracking-wider text-tintoza-brown/70 font-medium">
+                      Category *
+                    </label>
+                    {expenseCategory !== '__custom__' && (
+                      <button
+                        type="button"
+                        onClick={() => setExpenseCategory('__custom__')}
+                        className="text-[11px] text-tintoza-brown font-medium underline hover:text-tintoza-brown/80"
+                      >
+                        + New
+                      </button>
+                    )}
+                  </div>
                   <select
                     value={expenseCategory}
-                    onChange={(e) => setExpenseCategory(e.target.value as StudioExpense['category'])}
+                    onChange={(e) => {
+                      setExpenseCategory(e.target.value);
+                      if (e.target.value !== '__custom__') {
+                        setCustomCategoryInput('');
+                      }
+                    }}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-tintoza-ivory/60 border border-tintoza-gold/30 text-xs text-tintoza-brown focus:outline-none focus:border-tintoza-brown"
                   >
-                    <option value="Raw Materials">Raw Materials & Plaster</option>
-                    <option value="Wood & Stretcher Bars">Wood & Stretcher Bars</option>
-                    <option value="Framing">Framing & Float Frames</option>
-                    <option value="Packaging & Wooden Crates">Packaging & Wooden Crates</option>
-                    <option value="Studio Rent & Utilities">Studio Rent & Utilities</option>
-                    <option value="Marketing & Exhibitions">Marketing & Exhibitions</option>
+                    {availableExpenseCategories.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                    <option value="__custom__">+ Add New Category...</option>
                   </select>
+
+                  {expenseCategory === '__custom__' && (
+                    <div className="mt-2 space-y-1 animate-in fade-in duration-150">
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          required
+                          value={customCategoryInput}
+                          onChange={(e) => setCustomCategoryInput(e.target.value)}
+                          placeholder="Type new category..."
+                          className="flex-1 px-3 py-1.5 rounded-xl bg-white border border-tintoza-gold/50 text-xs text-tintoza-brown focus:outline-none focus:border-tintoza-brown shadow-sm"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const trimmed = customCategoryInput.trim();
+                            if (trimmed) {
+                              setCustomCategories(prev => Array.from(new Set([...prev, trimmed])));
+                              setExpenseCategory(trimmed);
+                              setCustomCategoryInput('');
+                            }
+                          }}
+                          className="px-2.5 py-1.5 rounded-xl bg-tintoza-brown text-tintoza-ivory text-[11px] font-medium hover:bg-tintoza-brown/90 shadow-sm"
+                        >
+                          Add
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div>
