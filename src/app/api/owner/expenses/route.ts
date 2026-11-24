@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { ExpenseCategory } from '@/types';
+import { ExpenseCategory } from '@/enums/category.enum';
 
 export async function GET() {
   try {

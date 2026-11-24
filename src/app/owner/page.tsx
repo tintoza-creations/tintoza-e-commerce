@@ -4,7 +4,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
-import { Product, Order, StudioExpense, ExpenseCategory, ExpenseCategoryType, ClientRecord, CustomOrderInquiry } from '@/types';
+import { Product, Order, StudioExpense, ClientRecord, CustomOrderInquiry } from '@/types';
+import { ExpenseCategory } from '@/enums/category.enum';
 import { formatINR } from '@/lib/utils';
 import {
   Package,
