@@ -32,10 +32,13 @@ import {
   X,
   RefreshCw,
   SlidersHorizontal,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Boxes,
+  PackageCheck,
+  Check
 } from 'lucide-react';
 
-type OwnerTab = 'products' | 'orders' | 'clients' | 'inquiries' | 'expenses' | 'revenue';
+type OwnerTab = 'products' | 'inventory' | 'orders' | 'clients' | 'inquiries' | 'expenses' | 'revenue';
 
 export default function OwnerPortalPage() {
   const router = useRouter();
@@ -92,6 +95,27 @@ export default function OwnerPortalPage() {
   const [expenseAmount, setExpenseAmount] = useState('');
   const [expenseDate, setExpenseDate] = useState(new Date().toISOString().split('T')[0]);
   const [expenseNotes, setExpenseNotes] = useState('');
+
+  // Delivery confirmation modal for orders & inventory fulfillment
+  const [deliveringOrder, setDeliveringOrder] = useState<Order | null>(null);
+  const [deliveryCost, setDeliveryCost] = useState<string>('250');
+  const [deliveryVendorNotes, setDeliveryVendorNotes] = useState<string>('');
+  const [inventoryOrderFilter, setInventoryOrderFilter] = useState<'all' | 'pending' | 'crafting' | 'shipped' | 'delivered'>('all');
+
+  // Atelier raw material supplies inventory matching owner supply list
+  const atelierSupplies = [
+    { name: 'Canvas board', category: ExpenseCategory.CANVAS_BOARD, typicalPack: 'Pack of 5 (12x16 / 16x20)', usage: 'Canvas & Mixed Media Paintings' },
+    { name: 'cotton macrame thread', category: ExpenseCategory.COTTON_MACRAME_THREAD, typicalPack: '4mm Twisted Cotton (500g)', usage: 'Thread Art & Geometric Wall Hangings' },
+    { name: 'ullan nool', category: ExpenseCategory.ULLAN_NOOL, typicalPack: 'Woolen Knitting Yarn (Assorted Colors)', usage: 'Intricate String Design & Weaving' },
+    { name: 'Glue guns', category: ExpenseCategory.GLUE_GUNS, typicalPack: 'Heavy Duty 60W + Hot Melt Sticks', usage: 'Frame & Canvas Assembly' },
+    { name: 'Macrame Thread', category: ExpenseCategory.MACRAME_THREAD, typicalPack: 'Braided Artisan Cord (100m)', usage: 'Boho & Modern Macrame Reliefs' },
+    { name: 'Beads', category: ExpenseCategory.BEADS, typicalPack: 'Natural Wood & Ceramic Beads (500 pcs)', usage: 'Tassel Embellishments & Thread Finishes' },
+    { name: 'Wood Strips', category: ExpenseCategory.WOOD_STRIPS, typicalPack: 'Teak / Pine Stretcher Batten Strips', usage: 'Custom Float Frames & Stretcher Bars' },
+    { name: 'Painting', category: ExpenseCategory.PAINTING, typicalPack: 'Archival Acrylics & Pigments (500ml)', usage: 'Modern Canvas Color Work' },
+    { name: 'Texture Paste', category: ExpenseCategory.TEXTURE_PASTE, typicalPack: 'Italian Sculpting Plaster Paste 5kg', usage: '3D Wave & Minimalist Wall Reliefs' },
+    { name: 'Texture Tool', category: ExpenseCategory.TEXTURE_TOOL, typicalPack: 'Palette Knives & Comb Scrapers Set', usage: 'Sculpting & Palette Knife Details' },
+    { name: 'Board', category: ExpenseCategory.BOARD, typicalPack: 'MDF / Hardboard Base Panels (18mm)', usage: 'Archival Artwork Foundations' },
+  ];
 
   // Dynamic categories: Predefined enum categories + categories in existing DB expenses + custom categories added
   const availableExpenseCategories = useMemo(() => {
@@ -224,8 +248,36 @@ export default function OwnerPortalPage() {
     }
   };
 
-  // Update order status handler
-  const handleUpdateOrderStatus = async (orderId: string, status: Order['status']) => {
+  // Prompt delivery confirmation modal to record expense
+  const promptDeliveryStatus = (order: Order) => {
+    setDeliveringOrder(order);
+    setDeliveryCost(order.shipping > 0 ? String(order.shipping) : '250');
+    setDeliveryVendorNotes(`Courier dispatch to ${order.customerName}, ${order.shippingAddress?.city || 'patron'}`);
+  };
+
+  const handleConfirmDeliveryWithExpense = async () => {
+    if (!deliveringOrder) return;
+    const cost = Number(deliveryCost) || 0;
+    await handleUpdateOrderStatus(deliveringOrder.id, 'Delivered', cost, deliveryVendorNotes);
+    setDeliveringOrder(null);
+  };
+
+  // Quick Restock helper from Inventory tab
+  const handleQuickRestockExpense = (supplyName: string, category: string) => {
+    setExpenseTitle(`Restock: ${supplyName}`);
+    setExpenseCategory(category);
+    setExpenseAmount('');
+    setExpenseNotes(`Material supply restock for atelier production`);
+    setIsAddExpenseOpen(true);
+  };
+
+  // Update order status handler (automatically adds delivery expense when status = 'Delivered')
+  const handleUpdateOrderStatus = async (
+    orderId: string, 
+    status: Order['status'], 
+    customDeliveryCost?: number, 
+    vendorNotes?: string
+  ) => {
     try {
       const res = await fetch('/api/owner/orders', {
         method: 'PUT',
@@ -234,8 +286,43 @@ export default function OwnerPortalPage() {
       });
       const data = await res.json();
       if (data.success) {
-        showNotification(`Order ${orderId} status updated to ${status}`);
         setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status } : o));
+
+        // When status is 'Delivered', automatically record delivery expense in Studio Ledger
+        if (status === 'Delivered') {
+          const targetOrder = orders.find(o => o.id === orderId);
+          const finalCost = customDeliveryCost !== undefined 
+            ? customDeliveryCost 
+            : (targetOrder && targetOrder.shipping > 0 ? targetOrder.shipping : 250);
+          const orderNum = targetOrder?.orderNumber || orderId;
+          const patronName = targetOrder?.customerName || 'Patron';
+          const patronCity = targetOrder?.shippingAddress?.city ? `, ${targetOrder.shippingAddress.city}` : '';
+
+          try {
+            const expRes = await fetch('/api/owner/expenses', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                title: `Order Delivery & Courier: #${orderNum} (${patronName})`,
+                category: ExpenseCategory.SHIPPING,
+                amount: Number(finalCost),
+                date: new Date().toISOString().split('T')[0],
+                notes: vendorNotes || `Auto-recorded courier delivery expense for order #${orderNum}${patronCity}`
+              })
+            });
+            const expData = await expRes.json();
+            if (expData.success && expData.expense) {
+              setExpenses(prev => [expData.expense, ...prev]);
+              showNotification(`Order #${orderNum} marked Delivered & ₹${finalCost} delivery expense recorded in Studio Ledger!`);
+              fetchAllData();
+              return;
+            }
+          } catch (e) {
+            console.error('Failed to auto-record delivery expense:', e);
+          }
+        }
+
+        showNotification(`Order ${orderId} status updated to ${status}`);
       }
     } catch (err) {
       alert('Failed to update order status');
@@ -399,7 +486,20 @@ export default function OwnerPortalPage() {
                 }`}
               >
                 <Package className={`w-5 h-5 flex-shrink-0 ${activeTab === 'products' ? 'text-[#D4AF7A]' : 'text-[#8C6F54]'}`} />
-                <span>Artworks & Catalog</span>
+                <span>Artworks &amp; Catalog</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('inventory')}
+                className={`w-full flex items-center gap-3.5 px-4 py-3.5 rounded-2xl text-[15px] transition-all cursor-pointer ${
+                  activeTab === 'inventory'
+                    ? 'bg-[#4B2E1E] text-[#F8F1E6] font-bold shadow-lg ring-1 ring-[#D4AF7A]/40'
+                    : 'text-[#4B2E1E]/85 font-medium hover:bg-white/80 hover:text-[#4B2E1E]'
+                }`}
+              >
+                <Boxes className={`w-5 h-5 flex-shrink-0 ${activeTab === 'inventory' ? 'text-[#D4AF7A]' : 'text-[#8C6F54]'}`} />
+                <span>Inventory &amp; Orders</span>
               </button>
 
               <button
@@ -507,6 +607,7 @@ export default function OwnerPortalPage() {
           <div className="flex items-center gap-4">
             <h2 className="font-serif text-lg font-medium text-tintoza-brown capitalize">
               {activeTab === 'products' && 'Artworks & Catalog Management'}
+              {activeTab === 'inventory' && 'Inventory Management & Order Fulfillment'}
               {activeTab === 'orders' && 'Client Orders & Fulfillment'}
               {activeTab === 'clients' && 'Collector & Client Directory'}
               {activeTab === 'inquiries' && 'Bespoke Art Enquiries'}
@@ -685,6 +786,251 @@ export default function OwnerPortalPage() {
           )}
 
           {/* ========================================================== */}
+          {/* TAB: INVENTORY & FULFILLMENT MANAGEMENT                   */}
+          {/* ========================================================== */}
+          {activeTab === 'inventory' && (
+            <div className="space-y-8">
+              {/* Fulfillment Metric Cards */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                <div className="p-5 rounded-2xl bg-white border border-tintoza-gold/30 shadow-sm">
+                  <div className="text-xs text-tintoza-taupe uppercase tracking-wider font-medium">Orders in Queue</div>
+                  <div className="font-serif text-2xl font-semibold text-tintoza-brown mt-1">{orders.length}</div>
+                  <div className="text-[11px] text-tintoza-brown/60 mt-0.5">Total patron orders</div>
+                </div>
+                <div className="p-5 rounded-2xl bg-white border border-tintoza-gold/30 shadow-sm">
+                  <div className="text-xs text-tintoza-taupe uppercase tracking-wider font-medium">In Atelier Crafting</div>
+                  <div className="font-serif text-2xl font-semibold text-amber-700 mt-1">
+                    {orders.filter(o => o.status === 'Crafting' || o.status === 'Pending').length}
+                  </div>
+                  <div className="text-[11px] text-amber-800/70 mt-0.5">Needs completion &amp; packaging</div>
+                </div>
+                <div className="p-5 rounded-2xl bg-white border border-tintoza-gold/30 shadow-sm">
+                  <div className="text-xs text-tintoza-taupe uppercase tracking-wider font-medium">Dispatched &amp; In Transit</div>
+                  <div className="font-serif text-2xl font-semibold text-blue-700 mt-1">
+                    {orders.filter(o => o.status === 'Shipped').length}
+                  </div>
+                  <div className="text-[11px] text-blue-800/70 mt-0.5">Handed to courier partner</div>
+                </div>
+                <div className="p-5 rounded-2xl bg-white border border-tintoza-gold/30 shadow-sm">
+                  <div className="text-xs text-tintoza-taupe uppercase tracking-wider font-medium">Fulfilled &amp; Delivered</div>
+                  <div className="font-serif text-2xl font-semibold text-emerald-700 mt-1">
+                    {orders.filter(o => o.status === 'Delivered').length}
+                  </div>
+                  <div className="text-[11px] text-emerald-800/70 mt-0.5">Delivery expense recorded</div>
+                </div>
+              </div>
+
+              {/* TABLE 1: CURRENT ORDERS FULFILLMENT & INVENTORY DISPATCH */}
+              <div className="bg-white rounded-3xl border border-tintoza-gold/30 overflow-hidden shadow-sm">
+                <div className="p-5 border-b border-tintoza-gold/20 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="font-serif text-base font-medium text-tintoza-brown">Current Orders Inventory &amp; Dispatch Queue</div>
+                    <div className="text-[11px] text-tintoza-brown/60 mt-0.5">
+                      Marking an order as <strong>Delivered</strong> automatically records courier &amp; delivery expenses in the Studio Ledger.
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 bg-tintoza-ivory/80 p-1 rounded-2xl border border-tintoza-gold/30 text-xs">
+                    {(['all', 'pending', 'crafting', 'shipped', 'delivered'] as const).map(tab => (
+                      <button
+                        key={tab}
+                        type="button"
+                        onClick={() => setInventoryOrderFilter(tab)}
+                        className={`px-3 py-1 rounded-xl capitalize font-medium transition-all ${
+                          inventoryOrderFilter === tab
+                            ? 'bg-[#4B2E1E] text-white shadow-sm'
+                            : 'text-tintoza-brown/70 hover:text-tintoza-brown'
+                        }`}
+                      >
+                        {tab === 'all' ? `All (${orders.length})` : tab}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs text-tintoza-brown">
+                    <thead className="bg-[#FAF6F0] text-[11px] uppercase tracking-wider text-tintoza-taupe border-b border-tintoza-gold/20">
+                      <tr>
+                        <th className="p-4 pl-6">Order # &amp; Date</th>
+                        <th className="p-4">Collector &amp; Address</th>
+                        <th className="p-4">Artworks / Items to Dispatch</th>
+                        <th className="p-4">Amount</th>
+                        <th className="p-4">Fulfillment Status</th>
+                        <th className="p-4 pr-6 text-right">Delivery Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-tintoza-beige/60">
+                      {orders
+                        .filter(order => {
+                          if (inventoryOrderFilter === 'all') return true;
+                          return order.status.toLowerCase() === inventoryOrderFilter;
+                        })
+                        .map(order => (
+                          <tr key={order.id} className="hover:bg-tintoza-ivory/40 transition-colors">
+                            <td className="p-4 pl-6 align-top">
+                              <span className="font-mono font-medium text-tintoza-brown block">
+                                {order.orderNumber}
+                              </span>
+                              <span className="text-[11px] text-tintoza-brown/60">
+                                {new Date(order.createdAt).toLocaleDateString('en-IN', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                  year: 'numeric'
+                                })}
+                              </span>
+                            </td>
+                            <td className="p-4 align-top">
+                              <div className="font-medium text-tintoza-brown">{order.customerName}</div>
+                              <div className="text-[11px] text-tintoza-brown/70">{order.customerEmail}</div>
+                              <div className="text-[11px] text-tintoza-taupe">
+                                {order.shippingAddress.city}, {order.shippingAddress.state}
+                              </div>
+                            </td>
+                            <td className="p-4 align-top">
+                              <div className="space-y-1.5">
+                                {order.items.map((it, idx) => (
+                                  <div key={idx} className="flex items-center gap-2">
+                                    <img
+                                      src={it.image}
+                                      alt={it.productName}
+                                      className="w-8 h-8 rounded-lg object-cover border border-tintoza-gold/30 shrink-0"
+                                    />
+                                    <div>
+                                      <span className="font-medium block leading-tight">{it.productName}</span>
+                                      <span className="text-[10px] text-tintoza-brown/60">Qty: {it.quantity} • {formatINR(it.price)}</span>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </td>
+                            <td className="p-4 align-top">
+                              <div className="font-serif text-sm font-semibold text-tintoza-brown">
+                                {formatINR(order.total)}
+                              </div>
+                              <span className="text-[10px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                                Paid Online
+                              </span>
+                            </td>
+                            <td className="p-4 align-top">
+                              <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium border ${
+                                order.status === 'Delivered'
+                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                                  : order.status === 'Shipped'
+                                  ? 'bg-blue-50 text-blue-800 border-blue-300'
+                                  : order.status === 'Crafting'
+                                  ? 'bg-amber-50 text-amber-800 border-amber-300'
+                                  : 'bg-stone-50 text-stone-800 border-stone-300'
+                              }`}>
+                                {order.status === 'Delivered' && <CheckCircle2 className="w-3 h-3 text-emerald-600" />}
+                                {order.status === 'Shipped' && <Truck className="w-3 h-3 text-blue-600" />}
+                                {order.status === 'Crafting' && <Clock className="w-3 h-3 text-amber-600" />}
+                                <span>{order.status}</span>
+                              </span>
+                            </td>
+                            <td className="p-4 pr-6 align-top text-right">
+                              {order.status !== 'Delivered' ? (
+                                <button
+                                  type="button"
+                                  onClick={() => promptDeliveryStatus(order)}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-800 text-white text-xs font-medium hover:bg-emerald-700 shadow-sm transition-all"
+                                  title="Mark Delivered & Automatically Record Delivery Expense"
+                                >
+                                  <Truck className="w-3.5 h-3.5" />
+                                  <span>Mark Delivered →</span>
+                                </button>
+                              ) : (
+                                <div className="inline-flex items-center gap-1 text-[11px] text-emerald-700 font-medium bg-emerald-50 px-2.5 py-1 rounded-xl border border-emerald-200">
+                                  <Check className="w-3.5 h-3.5" />
+                                  <span>Delivered &amp; Expense Added</span>
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* TABLE 2: ATELIER SUPPLIES & RAW MATERIALS INVENTORY */}
+              <div className="bg-white rounded-3xl border border-tintoza-gold/30 overflow-hidden shadow-sm">
+                <div className="p-5 border-b border-tintoza-gold/20 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="font-serif text-base font-medium text-tintoza-brown">Atelier Art Supplies &amp; Raw Material Stock</div>
+                    <div className="text-[11px] text-tintoza-brown/60 mt-0.5">
+                      Stock inventory for studio materials. Click <strong>+ Record Restock Expense</strong> to log new purchases into the Studio Ledger.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExpenseTitle('');
+                      setExpenseCategory(ExpenseCategory.CANVAS_BOARD);
+                      setExpenseAmount('');
+                      setExpenseNotes('');
+                      setIsAddExpenseOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-tintoza-brown text-tintoza-ivory text-xs font-medium hover:bg-tintoza-brown/90 shadow-sm"
+                  >
+                    <Plus className="w-3.5 h-3.5 text-tintoza-gold" />
+                    <span>Record Supply Expense</span>
+                  </button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs text-tintoza-brown">
+                    <thead className="bg-[#FAF6F0] text-[11px] uppercase tracking-wider text-tintoza-taupe border-b border-tintoza-gold/20">
+                      <tr>
+                        <th className="p-4 pl-6">Material / Supply Name</th>
+                        <th className="p-4">Expense Category</th>
+                        <th className="p-4">Packaging &amp; Units</th>
+                        <th className="p-4">Studio Art Usage</th>
+                        <th className="p-4">Stock Status</th>
+                        <th className="p-4 pr-6 text-right">Quick Restock</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-tintoza-beige/60">
+                      {atelierSupplies.map((item, idx) => (
+                        <tr key={idx} className="hover:bg-tintoza-ivory/40 transition-colors">
+                          <td className="p-4 pl-6 font-medium text-tintoza-brown">
+                            <span className="capitalize">{item.name}</span>
+                          </td>
+                          <td className="p-4">
+                            <span className="px-2.5 py-1 rounded-full text-[10px] font-medium bg-tintoza-beige/50 text-tintoza-brown border border-tintoza-gold/30">
+                              {item.category}
+                            </span>
+                          </td>
+                          <td className="p-4 text-tintoza-brown/70">
+                            {item.typicalPack}
+                          </td>
+                          <td className="p-4 text-tintoza-taupe">
+                            {item.usage}
+                          </td>
+                          <td className="p-4">
+                            <span className="inline-flex items-center gap-1 text-[11px] text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                              <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Available in Atelier
+                            </span>
+                          </td>
+                          <td className="p-4 pr-6 text-right">
+                            <button
+                              type="button"
+                              onClick={() => handleQuickRestockExpense(item.name, item.category)}
+                              className="inline-flex items-center gap-1 px-3 py-1 rounded-xl border border-tintoza-gold/40 text-[11px] font-medium text-tintoza-brown hover:bg-tintoza-beige transition-colors"
+                            >
+                              <Plus className="w-3 h-3 text-tintoza-gold" />
+                              <span>Restock Expense</span>
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ========================================================== */}
           {/* TAB 2: ORDERS                                              */}
           {/* ========================================================== */}
           {activeTab === 'orders' && (
@@ -774,24 +1120,42 @@ export default function OwnerPortalPage() {
                             </span>
                           </td>
                           <td className="p-4 align-top">
-                            <select
-                              value={order.status}
-                              onChange={(e) => handleUpdateOrderStatus(order.id, e.target.value as Order['status'])}
-                              className={`px-3 py-1.5 rounded-xl text-xs font-medium border focus:outline-none cursor-pointer ${
-                                order.status === 'Delivered'
-                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                                  : order.status === 'Shipped'
-                                  ? 'bg-blue-50 text-blue-800 border-blue-300'
-                                  : order.status === 'Crafting'
-                                  ? 'bg-amber-50 text-amber-800 border-amber-300'
-                                  : 'bg-stone-50 text-stone-800 border-stone-300'
-                              }`}
-                            >
-                              <option value="Pending">Pending Review</option>
-                              <option value="Crafting">In Atelier Crafting</option>
-                              <option value="Shipped">Dispatched & Shipped</option>
-                              <option value="Delivered">Delivered to Patron</option>
-                            </select>
+                            <div className="space-y-1.5">
+                              <select
+                                value={order.status}
+                                onChange={(e) => {
+                                  const val = e.target.value as Order['status'];
+                                  if (val === 'Delivered') {
+                                    promptDeliveryStatus(order);
+                                  } else {
+                                    handleUpdateOrderStatus(order.id, val);
+                                  }
+                                }}
+                                className={`px-3 py-1.5 rounded-xl text-xs font-medium border focus:outline-none cursor-pointer ${
+                                  order.status === 'Delivered'
+                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                                    : order.status === 'Shipped'
+                                    ? 'bg-blue-50 text-blue-800 border-blue-300'
+                                    : order.status === 'Crafting'
+                                    ? 'bg-amber-50 text-amber-800 border-amber-300'
+                                    : 'bg-stone-50 text-stone-800 border-stone-300'
+                                }`}
+                              >
+                                <option value="Pending">Pending Review</option>
+                                <option value="Crafting">In Atelier Crafting</option>
+                                <option value="Shipped">Dispatched &amp; Shipped</option>
+                                <option value="Delivered">Delivered (Logs Delivery Expense)</option>
+                              </select>
+                              {order.status !== 'Delivered' && (
+                                <button
+                                  type="button"
+                                  onClick={() => promptDeliveryStatus(order)}
+                                  className="w-full text-center text-[10px] text-emerald-700 hover:text-emerald-900 font-medium underline block"
+                                >
+                                  Deliver &amp; Add Expense
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -1540,6 +1904,101 @@ export default function OwnerPortalPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* ========================================================== */}
+      {/* MODAL: CONFIRM ORDER DELIVERY & RECORD EXPENSE             */}
+      {/* ========================================================== */}
+      {deliveringOrder && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-lg bg-white rounded-3xl p-6 sm:p-8 shadow-2xl border border-tintoza-gold/30 animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between pb-4 border-b border-tintoza-beige mb-6">
+              <div>
+                <span className="text-[10px] uppercase tracking-widest text-emerald-800 font-bold bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
+                  Fulfillment Dispatch
+                </span>
+                <h3 className="font-serif text-xl font-medium text-tintoza-brown mt-1.5">
+                  Confirm Delivery &amp; Record Expense
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeliveringOrder(null)}
+                className="p-2 rounded-full hover:bg-tintoza-beige text-tintoza-brown transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div className="p-4 rounded-2xl bg-tintoza-ivory/60 border border-tintoza-gold/30 text-xs text-tintoza-brown space-y-1.5">
+                <div className="flex justify-between items-center">
+                  <span className="text-tintoza-taupe font-medium uppercase tracking-wider text-[10px]">Order Number</span>
+                  <span className="font-mono font-semibold text-tintoza-brown">#{deliveringOrder.orderNumber}</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-tintoza-taupe font-medium uppercase tracking-wider text-[10px]">Collector</span>
+                  <span className="font-medium text-tintoza-brown">{deliveringOrder.customerName}</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-tintoza-taupe font-medium uppercase tracking-wider text-[10px]">Delivery City</span>
+                  <span>{deliveringOrder.shippingAddress?.city}, {deliveringOrder.shippingAddress?.state}</span>
+                </div>
+                <div className="flex justify-between items-center pt-1 border-t border-tintoza-gold/20">
+                  <span className="text-tintoza-taupe font-medium uppercase tracking-wider text-[10px]">Total Order Value</span>
+                  <span className="font-serif font-semibold text-tintoza-brown">{formatINR(deliveringOrder.total)}</span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs uppercase tracking-wider text-tintoza-brown/70 font-medium mb-1.5">
+                  Delivery / Courier Expense (₹) *
+                </label>
+                <input
+                  type="number"
+                  required
+                  value={deliveryCost}
+                  onChange={(e) => setDeliveryCost(e.target.value)}
+                  placeholder="250"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-tintoza-ivory/60 border border-tintoza-gold/30 text-xs text-tintoza-brown focus:outline-none focus:border-tintoza-brown font-mono text-base font-semibold"
+                />
+                <span className="text-[11px] text-tintoza-brown/60 mt-1 block">
+                  This amount will be automatically recorded into the <strong>Studio Ledger</strong> under <strong>Shipping &amp; Logistics</strong>.
+                </span>
+              </div>
+
+              <div>
+                <label className="block text-xs uppercase tracking-wider text-tintoza-brown/70 font-medium mb-1.5">
+                  Courier Notes / Tracking Details
+                </label>
+                <input
+                  type="text"
+                  value={deliveryVendorNotes}
+                  onChange={(e) => setDeliveryVendorNotes(e.target.value)}
+                  placeholder="e.g. DTDC Air Express, Tracking #DTDC-992144"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-tintoza-ivory/60 border border-tintoza-gold/30 text-xs text-tintoza-brown focus:outline-none focus:border-tintoza-brown"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-4 border-t border-tintoza-beige">
+                <button
+                  type="button"
+                  onClick={() => setDeliveringOrder(null)}
+                  className="px-5 py-2.5 rounded-full border border-tintoza-gold/40 text-xs font-medium text-tintoza-brown hover:bg-tintoza-beige transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmDeliveryWithExpense}
+                  className="px-6 py-2.5 rounded-full bg-emerald-800 text-white text-xs font-medium hover:bg-emerald-700 shadow-sm transition-all flex items-center gap-1.5"
+                >
+                  <PackageCheck className="w-4 h-4" />
+                  <span>Confirm Delivery &amp; Add Expense →</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
