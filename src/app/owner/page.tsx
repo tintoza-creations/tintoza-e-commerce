@@ -100,7 +100,7 @@ export default function OwnerPortalPage() {
   const [deliveringOrder, setDeliveringOrder] = useState<Order | null>(null);
   const [deliveryCost, setDeliveryCost] = useState<string>('250');
   const [deliveryVendorNotes, setDeliveryVendorNotes] = useState<string>('');
-  const [inventoryOrderFilter, setInventoryOrderFilter] = useState<'all' | 'pending' | 'crafting' | 'shipped' | 'delivered'>('all');
+  const [inventoryOrderFilter, setInventoryOrderFilter] = useState<'all' | 'Order Placed' | 'Need to Order' | 'Delivered'>('all');
 
   // Atelier raw material supplies inventory matching owner supply list
   const atelierSupplies = [
@@ -491,19 +491,6 @@ export default function OwnerPortalPage() {
 
               <button
                 type="button"
-                onClick={() => setActiveTab('inventory')}
-                className={`w-full flex items-center gap-3.5 px-4 py-3.5 rounded-2xl text-[15px] transition-all cursor-pointer ${
-                  activeTab === 'inventory'
-                    ? 'bg-[#4B2E1E] text-[#F8F1E6] font-bold shadow-lg ring-1 ring-[#D4AF7A]/40'
-                    : 'text-[#4B2E1E]/85 font-medium hover:bg-white/80 hover:text-[#4B2E1E]'
-                }`}
-              >
-                <Boxes className={`w-5 h-5 flex-shrink-0 ${activeTab === 'inventory' ? 'text-[#D4AF7A]' : 'text-[#8C6F54]'}`} />
-                <span>Inventory &amp; Orders</span>
-              </button>
-
-              <button
-                type="button"
                 onClick={() => setActiveTab('orders')}
                 className={`w-full flex items-center gap-3.5 px-4 py-3.5 rounded-2xl text-[15px] transition-all cursor-pointer ${
                   activeTab === 'orders'
@@ -549,6 +536,19 @@ export default function OwnerPortalPage() {
               Account &amp; Finance
             </div>
             <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => setActiveTab('inventory')}
+                className={`w-full flex items-center gap-3.5 px-4 py-3.5 rounded-2xl text-[15px] transition-all cursor-pointer ${
+                  activeTab === 'inventory'
+                    ? 'bg-[#4B2E1E] text-[#F8F1E6] font-bold shadow-lg ring-1 ring-[#D4AF7A]/40'
+                    : 'text-[#4B2E1E]/85 font-medium hover:bg-white/80 hover:text-[#4B2E1E]'
+                }`}
+              >
+                <Boxes className={`w-5 h-5 flex-shrink-0 ${activeTab === 'inventory' ? 'text-[#D4AF7A]' : 'text-[#8C6F54]'}`} />
+                <span>Inventory &amp; Supplies</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => setActiveTab('expenses')}
@@ -795,28 +795,28 @@ export default function OwnerPortalPage() {
                 <div className="p-5 rounded-2xl bg-white border border-tintoza-gold/30 shadow-sm">
                   <div className="text-xs text-tintoza-taupe uppercase tracking-wider font-medium">Orders in Queue</div>
                   <div className="font-serif text-2xl font-semibold text-tintoza-brown mt-1">{orders.length}</div>
-                  <div className="text-[11px] text-tintoza-brown/60 mt-0.5">Total patron orders</div>
+                  <div className="text-[11px] text-tintoza-brown/60 mt-0.5">Total active orders</div>
                 </div>
                 <div className="p-5 rounded-2xl bg-white border border-tintoza-gold/30 shadow-sm">
-                  <div className="text-xs text-tintoza-taupe uppercase tracking-wider font-medium">In Atelier Crafting</div>
-                  <div className="font-serif text-2xl font-semibold text-amber-700 mt-1">
-                    {orders.filter(o => o.status === 'Crafting' || o.status === 'Pending').length}
-                  </div>
-                  <div className="text-[11px] text-amber-800/70 mt-0.5">Needs completion &amp; packaging</div>
-                </div>
-                <div className="p-5 rounded-2xl bg-white border border-tintoza-gold/30 shadow-sm">
-                  <div className="text-xs text-tintoza-taupe uppercase tracking-wider font-medium">Dispatched &amp; In Transit</div>
+                  <div className="text-xs text-tintoza-taupe uppercase tracking-wider font-medium">Order Placed</div>
                   <div className="font-serif text-2xl font-semibold text-blue-700 mt-1">
-                    {orders.filter(o => o.status === 'Shipped').length}
+                    {orders.filter(o => o.status === 'Order Placed' || o.status === 'Pending').length}
                   </div>
-                  <div className="text-[11px] text-blue-800/70 mt-0.5">Handed to courier partner</div>
+                  <div className="text-[11px] text-blue-800/70 mt-0.5">Newly received patron orders</div>
                 </div>
                 <div className="p-5 rounded-2xl bg-white border border-tintoza-gold/30 shadow-sm">
-                  <div className="text-xs text-tintoza-taupe uppercase tracking-wider font-medium">Fulfilled &amp; Delivered</div>
+                  <div className="text-xs text-tintoza-taupe uppercase tracking-wider font-medium">Need to Order</div>
+                  <div className="font-serif text-2xl font-semibold text-amber-700 mt-1">
+                    {orders.filter(o => o.status === 'Need to Order' || o.status === 'Crafting' || o.status === 'Shipped').length}
+                  </div>
+                  <div className="text-[11px] text-amber-800/70 mt-0.5">Requires supplies / dispatch</div>
+                </div>
+                <div className="p-5 rounded-2xl bg-white border border-tintoza-gold/30 shadow-sm">
+                  <div className="text-xs text-tintoza-taupe uppercase tracking-wider font-medium">Delivered (In Expenses)</div>
                   <div className="font-serif text-2xl font-semibold text-emerald-700 mt-1">
                     {orders.filter(o => o.status === 'Delivered').length}
                   </div>
-                  <div className="text-[11px] text-emerald-800/70 mt-0.5">Delivery expense recorded</div>
+                  <div className="text-[11px] text-emerald-800/70 mt-0.5">Moved to Studio Expenses</div>
                 </div>
               </div>
 
@@ -826,11 +826,11 @@ export default function OwnerPortalPage() {
                   <div>
                     <div className="font-serif text-base font-medium text-tintoza-brown">Current Orders Inventory &amp; Dispatch Queue</div>
                     <div className="text-[11px] text-tintoza-brown/60 mt-0.5">
-                      Marking an order as <strong>Delivered</strong> automatically records courier &amp; delivery expenses in the Studio Ledger.
+                      Stages: <strong>Order Placed</strong> → <strong>Need to Order</strong> → <strong>Delivered</strong> (Only upon marking <strong>Delivered</strong> is it moved to expenses).
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 bg-tintoza-ivory/80 p-1 rounded-2xl border border-tintoza-gold/30 text-xs">
-                    {(['all', 'pending', 'crafting', 'shipped', 'delivered'] as const).map(tab => (
+                    {(['all', 'Order Placed', 'Need to Order', 'Delivered'] as const).map(tab => (
                       <button
                         key={tab}
                         type="button"
@@ -841,7 +841,14 @@ export default function OwnerPortalPage() {
                             : 'text-tintoza-brown/70 hover:text-tintoza-brown'
                         }`}
                       >
-                        {tab === 'all' ? `All (${orders.length})` : tab}
+                        {tab === 'all' 
+                          ? `All (${orders.length})` 
+                          : tab === 'Order Placed'
+                          ? `Order Placed (${orders.filter(o => o.status === 'Order Placed' || o.status === 'Pending').length})`
+                          : tab === 'Need to Order'
+                          ? `Need to Order (${orders.filter(o => o.status === 'Need to Order' || o.status === 'Crafting' || o.status === 'Shipped').length})`
+                          : `Delivered (${orders.filter(o => o.status === 'Delivered').length})`
+                        }
                       </button>
                     ))}
                   </div>
@@ -853,9 +860,9 @@ export default function OwnerPortalPage() {
                       <tr>
                         <th className="p-4 pl-6">Order # &amp; Date</th>
                         <th className="p-4">Collector &amp; Address</th>
-                        <th className="p-4">Artworks / Items to Dispatch</th>
+                        <th className="p-4">Artworks / Items</th>
                         <th className="p-4">Amount</th>
-                        <th className="p-4">Fulfillment Status</th>
+                        <th className="p-4">Order Stage</th>
                         <th className="p-4 pr-6 text-right">Delivery Action</th>
                       </tr>
                     </thead>
@@ -863,7 +870,16 @@ export default function OwnerPortalPage() {
                       {orders
                         .filter(order => {
                           if (inventoryOrderFilter === 'all') return true;
-                          return order.status.toLowerCase() === inventoryOrderFilter;
+                          if (inventoryOrderFilter === 'Order Placed') {
+                            return order.status === 'Order Placed' || order.status === 'Pending';
+                          }
+                          if (inventoryOrderFilter === 'Need to Order') {
+                            return order.status === 'Need to Order' || order.status === 'Crafting' || order.status === 'Shipped';
+                          }
+                          if (inventoryOrderFilter === 'Delivered') {
+                            return order.status === 'Delivered';
+                          }
+                          return true;
                         })
                         .map(order => (
                           <tr key={order.id} className="hover:bg-tintoza-ivory/40 transition-colors">
@@ -912,20 +928,32 @@ export default function OwnerPortalPage() {
                               </span>
                             </td>
                             <td className="p-4 align-top">
-                              <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium border ${
-                                order.status === 'Delivered'
-                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                                  : order.status === 'Shipped'
-                                  ? 'bg-blue-50 text-blue-800 border-blue-300'
-                                  : order.status === 'Crafting'
-                                  ? 'bg-amber-50 text-amber-800 border-amber-300'
-                                  : 'bg-stone-50 text-stone-800 border-stone-300'
-                              }`}>
-                                {order.status === 'Delivered' && <CheckCircle2 className="w-3 h-3 text-emerald-600" />}
-                                {order.status === 'Shipped' && <Truck className="w-3 h-3 text-blue-600" />}
-                                {order.status === 'Crafting' && <Clock className="w-3 h-3 text-amber-600" />}
-                                <span>{order.status}</span>
-                              </span>
+                              <select
+                                value={
+                                  order.status === 'Delivered'
+                                    ? 'Delivered'
+                                    : (order.status === 'Need to Order' || order.status === 'Crafting' || order.status === 'Shipped' ? 'Need to Order' : 'Order Placed')
+                                }
+                                onChange={(e) => {
+                                  const val = e.target.value as Order['status'];
+                                  if (val === 'Delivered') {
+                                    promptDeliveryStatus(order);
+                                  } else {
+                                    handleUpdateOrderStatus(order.id, val);
+                                  }
+                                }}
+                                className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border focus:outline-none cursor-pointer ${
+                                  order.status === 'Delivered'
+                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                                    : order.status === 'Need to Order' || order.status === 'Crafting' || order.status === 'Shipped'
+                                    ? 'bg-amber-50 text-amber-800 border-amber-300'
+                                    : 'bg-blue-50 text-blue-800 border-blue-300'
+                                }`}
+                              >
+                                <option value="Order Placed">📦 Order Placed</option>
+                                <option value="Need to Order">⚡ Need to Order</option>
+                                <option value="Delivered">✓ Delivered (Move to Expenses)</option>
+                              </select>
                             </td>
                             <td className="p-4 pr-6 align-top text-right">
                               {order.status !== 'Delivered' ? (
@@ -933,7 +961,7 @@ export default function OwnerPortalPage() {
                                   type="button"
                                   onClick={() => promptDeliveryStatus(order)}
                                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-800 text-white text-xs font-medium hover:bg-emerald-700 shadow-sm transition-all"
-                                  title="Mark Delivered & Automatically Record Delivery Expense"
+                                  title="Mark Delivered & Move to Studio Expenses"
                                 >
                                   <Truck className="w-3.5 h-3.5" />
                                   <span>Mark Delivered →</span>
@@ -941,7 +969,7 @@ export default function OwnerPortalPage() {
                               ) : (
                                 <div className="inline-flex items-center gap-1 text-[11px] text-emerald-700 font-medium bg-emerald-50 px-2.5 py-1 rounded-xl border border-emerald-200">
                                   <Check className="w-3.5 h-3.5" />
-                                  <span>Delivered &amp; Expense Added</span>
+                                  <span>Moved to Expenses</span>
                                 </div>
                               )}
                             </td>
@@ -1042,15 +1070,15 @@ export default function OwnerPortalPage() {
                   <div className="font-serif text-2xl font-semibold text-tintoza-brown mt-1">{orders.length}</div>
                 </div>
                 <div className="p-5 rounded-2xl bg-white border border-tintoza-gold/30 shadow-sm">
-                  <div className="text-xs text-tintoza-taupe uppercase tracking-wider font-medium">In Crafting</div>
-                  <div className="font-serif text-2xl font-semibold text-amber-700 mt-1">
-                    {orders.filter(o => o.status === 'Crafting').length}
+                  <div className="text-xs text-tintoza-taupe uppercase tracking-wider font-medium">Order Placed</div>
+                  <div className="font-serif text-2xl font-semibold text-blue-700 mt-1">
+                    {orders.filter(o => o.status === 'Order Placed' || o.status === 'Pending').length}
                   </div>
                 </div>
                 <div className="p-5 rounded-2xl bg-white border border-tintoza-gold/30 shadow-sm">
-                  <div className="text-xs text-tintoza-taupe uppercase tracking-wider font-medium">Shipped</div>
-                  <div className="font-serif text-2xl font-semibold text-blue-700 mt-1">
-                    {orders.filter(o => o.status === 'Shipped').length}
+                  <div className="text-xs text-tintoza-taupe uppercase tracking-wider font-medium">Need to Order</div>
+                  <div className="font-serif text-2xl font-semibold text-amber-700 mt-1">
+                    {orders.filter(o => o.status === 'Need to Order' || o.status === 'Crafting' || o.status === 'Shipped').length}
                   </div>
                 </div>
                 <div className="p-5 rounded-2xl bg-white border border-tintoza-gold/30 shadow-sm">
@@ -1122,7 +1150,11 @@ export default function OwnerPortalPage() {
                           <td className="p-4 align-top">
                             <div className="space-y-1.5">
                               <select
-                                value={order.status}
+                                value={
+                                  order.status === 'Delivered'
+                                    ? 'Delivered'
+                                    : (order.status === 'Need to Order' || order.status === 'Crafting' || order.status === 'Shipped' ? 'Need to Order' : 'Order Placed')
+                                }
                                 onChange={(e) => {
                                   const val = e.target.value as Order['status'];
                                   if (val === 'Delivered') {
@@ -1131,20 +1163,17 @@ export default function OwnerPortalPage() {
                                     handleUpdateOrderStatus(order.id, val);
                                   }
                                 }}
-                                className={`px-3 py-1.5 rounded-xl text-xs font-medium border focus:outline-none cursor-pointer ${
+                                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border focus:outline-none cursor-pointer ${
                                   order.status === 'Delivered'
                                     ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                                    : order.status === 'Shipped'
-                                    ? 'bg-blue-50 text-blue-800 border-blue-300'
-                                    : order.status === 'Crafting'
+                                    : order.status === 'Need to Order' || order.status === 'Crafting' || order.status === 'Shipped'
                                     ? 'bg-amber-50 text-amber-800 border-amber-300'
-                                    : 'bg-stone-50 text-stone-800 border-stone-300'
+                                    : 'bg-blue-50 text-blue-800 border-blue-300'
                                 }`}
                               >
-                                <option value="Pending">Pending Review</option>
-                                <option value="Crafting">In Atelier Crafting</option>
-                                <option value="Shipped">Dispatched &amp; Shipped</option>
-                                <option value="Delivered">Delivered (Logs Delivery Expense)</option>
+                                <option value="Order Placed">📦 Order Placed</option>
+                                <option value="Need to Order">⚡ Need to Order</option>
+                                <option value="Delivered">✓ Delivered (Move to Expenses)</option>
                               </select>
                               {order.status !== 'Delivered' && (
                                 <button

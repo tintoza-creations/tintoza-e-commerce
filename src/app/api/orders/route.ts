@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
       discount: discount || 0,
       shipping: shipping || 0,
       total: total || 0,
-      status: 'Crafting'
+      status: 'Order Placed'
     });
 
     return NextResponse.json({ success: true, order: newOrder }, { status: 201 });

@@ -39,7 +39,7 @@ function formatOrderFromDb(row: any): Order {
     discount: Number(row.discount) || 0,
     shipping: Number(row.shipping) || 0,
     total: Number(row.total) || 0,
-    status: row.status || 'Crafting',
+    status: row.status || 'Order Placed',
     createdAt: row.created_at || row.createdAt || new Date().toISOString()
   };
 }
@@ -209,7 +209,7 @@ export const db = {
       discount: orderData.discount,
       shipping: orderData.shipping,
       total: orderData.total,
-      status: orderData.status || 'Crafting'
+      status: orderData.status || 'Order Placed'
     };
     const { data, error } = await supabase.from('orders').insert([row]).select().single();
     if (error) throw new Error(error.message);

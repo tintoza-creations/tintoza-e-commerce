@@ -51,6 +51,8 @@ export interface ShippingAddress {
   isDefault?: boolean;
 }
 
+export type OrderStatus = 'Order Placed' | 'Need to Order' | 'Delivered' | 'Pending' | 'Crafting' | 'Shipped';
+
 export interface Order {
   id: string;
   orderNumber: string;
@@ -71,7 +73,7 @@ export interface Order {
   discount: number;
   shipping: number;
   total: number;
-  status: 'Pending' | 'Crafting' | 'Shipped' | 'Delivered';
+  status: OrderStatus;
   createdAt: string;
 }
 
