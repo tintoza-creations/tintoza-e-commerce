@@ -1,15 +1,16 @@
 /** @type {import('next').NextConfig} */
+const isCapacitorBuild = process.env.CAPACITOR_BUILD === 'true';
+
 const nextConfig = {
   reactStrictMode: true,
+  ...(isCapacitorBuild
+    ? {
+        output: 'export',
+        trailingSlash: true,
+      }
+    : {}),
   images: {
-    domains: ['images.unsplash.com', 'localhost'],
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: 'images.unsplash.com',
-        pathname: '/**',
-      },
-    ],
+    unoptimized: true,
   },
 };
 

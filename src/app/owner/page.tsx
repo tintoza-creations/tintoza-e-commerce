@@ -15,6 +15,7 @@ import {
 } from '@/types';
 import { ExpenseCategory } from '@/enums/category.enum';
 import { formatINR, getPreviewImageUrl } from '@/lib/utils';
+import { ownerService } from '@/lib/owner-service';
 import {
   Package,
   ShoppingBag,
@@ -137,34 +138,33 @@ export default function OwnerPortalPage() {
   const fetchAllData = async () => {
     setLoading(true);
     try {
-      const [resInv, resProd, resOrd, resCli, resInq, resExp, resFin] = await Promise.all([
-        fetch('/api/owner/inventory').then(r => r.json()),
-        fetch('/api/owner/products').then(r => r.json()),
-        fetch('/api/owner/orders').then(r => r.json()),
-        fetch('/api/owner/clients').then(r => r.json()),
-        fetch('/api/custom-orders').then(r => r.json()),
-        fetch('/api/owner/expenses').then(r => r.json()),
-        fetch('/api/owner/financials').then(r => r.json())
+      const [invData, prodList, ordList, cliList, inqList, expList] = await Promise.all([
+        ownerService.getInventory(),
+        ownerService.getProducts(),
+        ownerService.getOrders(),
+        ownerService.getClients(),
+        ownerService.getInquiries(),
+        ownerService.getExpenses()
       ]);
 
-      if (resInv.success) {
-        setInventoryItems(resInv.items || []);
-        setInventoryLogs(resInv.logs || []);
-      }
-      if (resProd.success) setProducts(resProd.products || []);
-      if (resOrd.success) setOrders(resOrd.orders || []);
-      if (resCli.success) setClients(resCli.clients || []);
-      if (resInq.success) setInquiries(resInq.inquiries || []);
-      if (resExp.success) setExpenses(resExp.expenses || []);
-      if (resFin.success) {
-        setFinancials({
-          totalRevenue: resFin.totalRevenue || 0,
-          totalExpenses: resFin.totalExpenses || 0,
-          netProfit: resFin.netProfit || 0,
-          totalOrdersCount: resFin.totalOrdersCount || 0,
-          averageOrderValue: resFin.averageOrderValue || 0
-        });
-      }
+      setInventoryItems(invData.items || []);
+      setInventoryLogs(invData.logs || []);
+      setProducts(prodList || []);
+      setOrders(ordList || []);
+      setClients(cliList || []);
+      setInquiries(inqList || []);
+      setExpenses(expList || []);
+
+      const totalRevenue = ordList.reduce((sum, ord) => sum + (ord.total || 0), 0);
+      const totalExpenses = expList.reduce((sum, exp) => sum + (exp.amount || 0), 0);
+      const totalOrdersCount = ordList.length;
+      setFinancials({
+        totalRevenue,
+        totalExpenses,
+        netProfit: totalRevenue - totalExpenses,
+        totalOrdersCount,
+        averageOrderValue: totalOrdersCount > 0 ? Math.round(totalRevenue / totalOrdersCount) : 0
+      });
     } catch (err) {
       console.error('Failed to load owner data:', err);
     } finally {
@@ -245,23 +245,11 @@ export default function OwnerPortalPage() {
     const nextCount = Math.max(0, current + delta);
     if (nextCount === current) return;
     try {
-      const res = await fetch('/api/owner/products', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: product.id,
-          stockCount: nextCount
-        })
-      });
-      const data = await res.json();
-      if (data.success && data.product) {
-        setProducts(prev => prev.map(p => (p.id === product.id ? data.product : p)));
-        showNotification(`"${product.name}" available count updated to ${nextCount}`);
-      } else {
-        alert(data.error || 'Failed to update product count');
-      }
-    } catch {
-      alert('Error updating product count');
+      const updated = await ownerService.updateProduct(product.id, { stockCount: nextCount });
+      setProducts(prev => prev.map(p => (p.id === product.id ? updated : p)));
+      showNotification(`"${product.name}" available count updated to ${nextCount}`);
+    } catch (err: any) {
+      alert(err?.message || 'Error updating product count');
     }
   };
 
@@ -304,84 +292,61 @@ export default function OwnerPortalPage() {
 
     try {
       if (editingProduct) {
-        const res = await fetch('/api/owner/products', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            id: editingProduct.id,
-            productCode: newProductCode.trim(),
-            name: newProductName,
-            category: catKey,
-            categoryLabel: catLabel,
-            price: Number(newProductPrice),
-            originalPrice: newProductOriginalPrice ? Number(newProductOriginalPrice) : undefined,
-            stockCount: parsedStock,
-            dimensions: newProductDimensions,
-            medium: newProductMedium,
-            images: cleanedImages,
-            description: newProductDesc.trim()
-          })
+        await ownerService.updateProduct(editingProduct.id, {
+          productCode: newProductCode.trim(),
+          name: newProductName,
+          category: catKey,
+          categoryLabel: catLabel,
+          price: Number(newProductPrice),
+          originalPrice: newProductOriginalPrice ? Number(newProductOriginalPrice) : undefined,
+          stockCount: parsedStock,
+          dimensions: newProductDimensions,
+          medium: newProductMedium,
+          images: cleanedImages,
+          description: newProductDesc.trim()
         });
-        const data = await res.json();
-        if (data.success) {
-          showNotification(`Updated product "${newProductName}"`);
-          setIsAddProductOpen(false);
-          setEditingProduct(null);
-          setReusingFromName(null);
-          fetchAllData();
-        } else {
-          alert(data.error || 'Failed to update product');
-        }
+        showNotification(`Updated product "${newProductName}"`);
+        setIsAddProductOpen(false);
+        setEditingProduct(null);
+        setReusingFromName(null);
+        fetchAllData();
       } else {
-        const res = await fetch('/api/owner/products', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            productCode: newProductCode.trim(),
-            name: newProductName,
-            category: catKey,
-            categoryLabel: catLabel,
-            price: Number(newProductPrice),
-            originalPrice: newProductOriginalPrice ? Number(newProductOriginalPrice) : undefined,
-            stockCount: parsedStock,
-            dimensions: newProductDimensions,
-            medium: newProductMedium,
-            images: cleanedImages,
-            description: newProductDesc.trim()
-          })
+        await ownerService.addProduct({
+          productCode: newProductCode.trim(),
+          name: newProductName,
+          category: catKey,
+          categoryLabel: catLabel,
+          price: Number(newProductPrice),
+          originalPrice: newProductOriginalPrice ? Number(newProductOriginalPrice) : undefined,
+          stockCount: parsedStock,
+          dimensions: newProductDimensions,
+          medium: newProductMedium,
+          images: cleanedImages,
+          description: newProductDesc.trim()
         });
-
-        const data = await res.json();
-        if (data.success) {
-          showNotification(`Added item "${newProductName}"`);
-          setIsAddProductOpen(false);
-          setReusingFromName(null);
-          setNewProductCode('');
-          setNewProductName('');
-          setNewProductPrice('');
-          setNewProductOriginalPrice('');
-          setNewProductStockCount('1');
-          setNewProductDesc('');
-          setNewProductImages(['']);
-          fetchAllData();
-        } else {
-          alert(data.error || 'Failed to add item');
-        }
+        showNotification(`Added item "${newProductName}"`);
+        setIsAddProductOpen(false);
+        setReusingFromName(null);
+        setNewProductCode('');
+        setNewProductName('');
+        setNewProductPrice('');
+        setNewProductOriginalPrice('');
+        setNewProductStockCount('1');
+        setNewProductDesc('');
+        setNewProductImages(['']);
+        fetchAllData();
       }
-    } catch {
-      alert('Error saving product');
+    } catch (err: any) {
+      alert(err?.message || 'Error saving product');
     }
   };
 
   const handleDeleteProduct = async (id: string, name: string) => {
     if (!confirm(`Delete "${name}" from catalog?`)) return;
     try {
-      const res = await fetch(`/api/owner/products?id=${id}`, { method: 'DELETE' });
-      const data = await res.json();
-      if (data.success) {
-        showNotification(`Item "${name}" deleted`);
-        setProducts(prev => prev.filter(p => p.id !== id));
-      }
+      await ownerService.deleteProduct(id);
+      showNotification(`Item "${name}" deleted`);
+      setProducts(prev => prev.filter(p => p.id !== id));
     } catch {
       alert('Failed to delete item');
     }
@@ -398,54 +363,46 @@ export default function OwnerPortalPage() {
     const qtyNum = Math.max(1, Number(orderItemQty) || 1);
 
     try {
-      const res = await fetch('/api/orders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          customerName: orderCustomerName.trim(),
-          customerEmail: orderCustomerEmail.trim() || `${orderCustomerPhone || 'client'}@tintoza.local`,
-          customerPhone: orderCustomerPhone.trim(),
-          shippingAddress: {
-            fullName: orderCustomerName.trim(),
-            street: '-',
-            city: orderCity.trim() || '-',
-            state: orderState.trim() || '-',
-            postalCode: '-',
-            country: 'India'
-          },
-          items: [
-            {
-              productId: `custom-${Date.now()}`,
-              productName: orderItemName.trim(),
-              price: Math.round(totalNum / qtyNum),
-              quantity: qtyNum,
-              image: ''
-            }
-          ],
-          subtotal: totalNum,
-          discount: 0,
-          shipping: 0,
-          total: totalNum
-        })
+      const order = await ownerService.createOrder({
+        customerName: orderCustomerName.trim(),
+        customerEmail: orderCustomerEmail.trim() || `${orderCustomerPhone || 'client'}@tintoza.local`,
+        customerPhone: orderCustomerPhone.trim(),
+        shippingAddress: {
+          fullName: orderCustomerName.trim(),
+          street: '-',
+          city: orderCity.trim() || '-',
+          state: orderState.trim() || '-',
+          postalCode: '-',
+          country: 'India'
+        },
+        items: [
+          {
+            productId: `custom-${Date.now()}`,
+            productName: orderItemName.trim(),
+            price: Math.round(totalNum / qtyNum),
+            quantity: qtyNum,
+            image: ''
+          }
+        ],
+        subtotal: totalNum,
+        discount: 0,
+        shipping: 0,
+        total: totalNum,
+        status: 'Order Placed'
       });
-      const data = await res.json();
-      if (data.success) {
-        showNotification(`Order #${data.order?.orderNumber || ''} added`);
-        setIsAddOrderOpen(false);
-        setOrderCustomerName('');
-        setOrderCustomerPhone('');
-        setOrderCustomerEmail('');
-        setOrderCity('');
-        setOrderState('');
-        setOrderItemName('');
-        setOrderItemQty('1');
-        setOrderTotalAmount('');
-        fetchAllData();
-      } else {
-        alert(data.error || 'Failed to add order');
-      }
-    } catch {
-      alert('Error adding order');
+      showNotification(`Order #${order.orderNumber || ''} added`);
+      setIsAddOrderOpen(false);
+      setOrderCustomerName('');
+      setOrderCustomerPhone('');
+      setOrderCustomerEmail('');
+      setOrderCity('');
+      setOrderState('');
+      setOrderItemName('');
+      setOrderItemQty('1');
+      setOrderTotalAmount('');
+      fetchAllData();
+    } catch (err: any) {
+      alert(err?.message || 'Error adding order');
     }
   };
 
@@ -469,52 +426,38 @@ export default function OwnerPortalPage() {
     vendorNotes?: string
   ) => {
     try {
-      const res = await fetch('/api/owner/orders', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderId, status })
-      });
-      const data = await res.json();
-      if (data.success) {
-        setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, status } : o)));
+      await ownerService.updateOrderStatus(orderId, status);
+      setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, status } : o)));
 
-        if (status === 'Delivered') {
-          const targetOrder = orders.find(o => o.id === orderId);
-          const finalCost =
-            customDeliveryCost !== undefined
-              ? customDeliveryCost
-              : targetOrder && targetOrder.shipping > 0
-              ? targetOrder.shipping
-              : 250;
-          const orderNum = targetOrder?.orderNumber || orderId;
-          const patronName = targetOrder?.customerName || 'Client';
+      if (status === 'Delivered') {
+        const targetOrder = orders.find(o => o.id === orderId);
+        const finalCost =
+          customDeliveryCost !== undefined
+            ? customDeliveryCost
+            : targetOrder && targetOrder.shipping > 0
+            ? targetOrder.shipping
+            : 250;
+        const orderNum = targetOrder?.orderNumber || orderId;
+        const patronName = targetOrder?.customerName || 'Client';
 
-          try {
-            const expRes = await fetch('/api/owner/expenses', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                title: `Order Delivery: #${orderNum} (${patronName})`,
-                category: ExpenseCategory.SHIPPING,
-                amount: Number(finalCost),
-                date: new Date().toISOString().split('T')[0],
-                notes: vendorNotes || `Delivery expense for order #${orderNum}`
-              })
-            });
-            const expData = await expRes.json();
-            if (expData.success && expData.expense) {
-              setExpenses(prev => [expData.expense, ...prev]);
-              showNotification(`Order #${orderNum} marked Delivered and ${formatINR(finalCost)} added to Expenses`);
-              fetchAllData();
-              return;
-            }
-          } catch (e) {
-            console.error('Failed to auto-record delivery expense:', e);
-          }
+        try {
+          const addedExp = await ownerService.addExpense({
+            title: `Order Delivery: #${orderNum} (${patronName})`,
+            category: ExpenseCategory.SHIPPING,
+            amount: Number(finalCost),
+            date: new Date().toISOString().split('T')[0],
+            notes: vendorNotes || `Delivery expense for order #${orderNum}`
+          });
+          setExpenses(prev => [addedExp, ...prev]);
+          showNotification(`Order #${orderNum} marked Delivered and ${formatINR(finalCost)} added to Expenses`);
+          fetchAllData();
+          return;
+        } catch (e) {
+          console.error('Failed to auto-record delivery expense:', e);
         }
-
-        showNotification(`Order updated to ${status}`);
       }
+
+      showNotification(`Order updated to ${status}`);
     } catch {
       alert('Failed to update order status');
     }
@@ -522,16 +465,9 @@ export default function OwnerPortalPage() {
 
   const handleUpdateInquiryStatus = async (inquiryId: string, status: CustomOrderInquiry['status']) => {
     try {
-      const res = await fetch('/api/custom-orders', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: inquiryId, status })
-      });
-      const data = await res.json();
-      if (data.success) {
-        showNotification(`Enquiry updated to ${status}`);
-        setInquiries(prev => prev.map(i => (i.id === inquiryId ? { ...i, status } : i)));
-      }
+      await ownerService.updateInquiryStatus(inquiryId, status);
+      showNotification(`Enquiry updated to ${status}`);
+      setInquiries(prev => prev.map(i => (i.id === inquiryId ? { ...i, status } : i)));
     } catch {
       alert('Failed to update enquiry status');
     }
@@ -552,46 +488,34 @@ export default function OwnerPortalPage() {
     }
 
     try {
-      const res = await fetch('/api/owner/expenses', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: expenseTitle,
-          category: finalCategory,
-          amount: Number(expenseAmount),
-          date: expenseDate,
-          notes: expenseNotes
-        })
+      await ownerService.addExpense({
+        title: expenseTitle,
+        category: finalCategory,
+        amount: Number(expenseAmount),
+        date: expenseDate,
+        notes: expenseNotes
       });
-      const data = await res.json();
-      if (data.success) {
-        showNotification(`Expense of ${formatINR(Number(expenseAmount))} saved`);
-        setIsAddExpenseOpen(false);
-        setExpenseTitle('');
-        setExpenseAmount('');
-        setExpenseNotes('');
-        setCustomCategoryInput('');
-        setCustomCategories(prev => Array.from(new Set([...prev, finalCategory])));
-        setExpenseCategory(finalCategory);
-        fetchAllData();
-      } else {
-        alert(data.error || 'Failed to save expense');
-      }
-    } catch {
-      alert('Error saving expense');
+      showNotification(`Expense of ${formatINR(Number(expenseAmount))} saved`);
+      setIsAddExpenseOpen(false);
+      setExpenseTitle('');
+      setExpenseAmount('');
+      setExpenseNotes('');
+      setCustomCategoryInput('');
+      setCustomCategories(prev => Array.from(new Set([...prev, finalCategory])));
+      setExpenseCategory(finalCategory);
+      fetchAllData();
+    } catch (err: any) {
+      alert(err?.message || 'Error saving expense');
     }
   };
 
   const handleDeleteExpense = async (id: string) => {
     if (!confirm('Delete this expense entry?')) return;
     try {
-      const res = await fetch(`/api/owner/expenses?id=${id}`, { method: 'DELETE' });
-      const data = await res.json();
-      if (data.success) {
-        showNotification('Expense deleted');
-        setExpenses(prev => prev.filter(e => e.id !== id));
-        fetchAllData();
-      }
+      await ownerService.deleteExpense(id);
+      showNotification('Expense deleted');
+      setExpenses(prev => prev.filter(e => e.id !== id));
+      fetchAllData();
     } catch {
       alert('Failed to delete expense');
     }
@@ -607,11 +531,19 @@ export default function OwnerPortalPage() {
     return matchesSearch && matchesCat;
   });
 
+  const filteredExpenses = expenses.filter(
+    exp => expenseCategoryFilter === 'all' || exp.category === expenseCategoryFilter
+  );
+
   const normalizedOrderStage = (status: Order['status']): 'Order Placed' | 'Need to Order' | 'Delivered' => {
     if (status === 'Delivered') return 'Delivered';
     if (status === 'Need to Order' || status === 'Crafting' || status === 'Shipped') return 'Need to Order';
     return 'Order Placed';
   };
+
+  const filteredOrders = orders.filter(
+    o => orderStageFilter === 'all' || normalizedOrderStage(o.status) === orderStageFilter
+  );
 
   if (!authChecked) {
     return (
@@ -905,30 +837,40 @@ export default function OwnerPortalPage() {
             <div className="space-y-6">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="p-5 rounded-xl bg-white border border-[#DEC49E] shadow-sm">
-                  <div className="text-sm text-[#8C6F54] font-medium">Total Expenses</div>
-                  <div className="text-2xl font-bold text-[#4B2E1E] mt-1 num-normal">
-                    {formatINR(expenses.reduce((sum, e) => sum + e.amount, 0))}
+                  <div className="text-sm text-[#8C6F54] font-medium">
+                    {expenseCategoryFilter === 'all' ? 'Total Expenses' : `${expenseCategoryFilter} Expenses`}
                   </div>
-                  <div className="text-xs text-[#8C6F54] mt-1">{expenses.length} entries</div>
+                  <div className="text-2xl font-bold text-[#4B2E1E] mt-1 num-normal">
+                    {formatINR(filteredExpenses.reduce((sum, e) => sum + e.amount, 0))}
+                  </div>
+                  <div className="text-xs text-[#8C6F54] mt-1">
+                    {filteredExpenses.length} {expenseCategoryFilter === 'all' ? 'entries' : `of ${expenses.length} entries`}
+                  </div>
                 </div>
                 <div className="p-5 rounded-xl bg-white border border-[#DEC49E] shadow-sm">
                   <div className="text-sm text-[#8C6F54] font-medium">Shipping &amp; Delivery Expenses</div>
                   <div className="text-2xl font-bold text-[#4B2E1E] mt-1 num-normal">
                     {formatINR(
-                      expenses
+                      filteredExpenses
                         .filter(e => e.category === ExpenseCategory.SHIPPING)
                         .reduce((s, e) => s + e.amount, 0)
                     )}
+                  </div>
+                  <div className="text-xs text-[#8C6F54] mt-1">
+                    {filteredExpenses.filter(e => e.category === ExpenseCategory.SHIPPING).length} entries
                   </div>
                 </div>
                 <div className="p-5 rounded-xl bg-white border border-[#DEC49E] shadow-sm">
                   <div className="text-sm text-[#8C6F54] font-medium">Materials &amp; Supplies</div>
                   <div className="text-2xl font-bold text-[#4B2E1E] mt-1 num-normal">
                     {formatINR(
-                      expenses
+                      filteredExpenses
                         .filter(e => e.category !== ExpenseCategory.SHIPPING)
                         .reduce((s, e) => s + e.amount, 0)
                     )}
+                  </div>
+                  <div className="text-xs text-[#8C6F54] mt-1">
+                    {filteredExpenses.filter(e => e.category !== ExpenseCategory.SHIPPING).length} entries
                   </div>
                 </div>
               </div>
@@ -1112,27 +1054,55 @@ export default function OwnerPortalPage() {
           {/* TAB: ORDERS */}
           {activeTab === 'orders' && (
             <div className="space-y-6">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                <div className="p-5 rounded-xl bg-white border border-[#DEC49E] shadow-sm">
-                  <div className="text-sm text-[#8C6F54] font-medium">All Orders</div>
-                  <div className="text-2xl font-bold text-[#4B2E1E] mt-1 num-normal">{orders.length}</div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+                <div className="p-4 sm:p-5 rounded-xl bg-white border border-[#DEC49E] shadow-sm">
+                  <div className="text-xs sm:text-sm text-[#8C6F54] font-medium">
+                    {orderStageFilter === 'all' ? 'All Orders' : `Filtered: ${orderStageFilter}`}
+                  </div>
+                  <div className="text-xl sm:text-2xl font-bold text-[#4B2E1E] mt-1 num-normal">
+                    {filteredOrders.length}
+                  </div>
+                  <div className="text-xs font-semibold text-[#4B2E1E] mt-0.5 num-normal">
+                    {formatINR(filteredOrders.reduce((s, o) => s + (o.total || 0), 0))}
+                  </div>
                 </div>
-                <div className="p-5 rounded-xl bg-white border border-[#DEC49E] shadow-sm">
-                  <div className="text-sm text-[#8C6F54] font-medium">Order Placed</div>
-                  <div className="text-2xl font-bold text-blue-700 mt-1 num-normal">
+                <div className="p-4 sm:p-5 rounded-xl bg-white border border-[#DEC49E] shadow-sm">
+                  <div className="text-xs sm:text-sm text-[#8C6F54] font-medium">Order Placed</div>
+                  <div className="text-xl sm:text-2xl font-bold text-blue-700 mt-1 num-normal">
                     {orders.filter(o => normalizedOrderStage(o.status) === 'Order Placed').length}
                   </div>
-                </div>
-                <div className="p-5 rounded-xl bg-white border border-[#DEC49E] shadow-sm">
-                  <div className="text-sm text-[#8C6F54] font-medium">Need to Order</div>
-                  <div className="text-2xl font-bold text-amber-800 mt-1 num-normal">
-                    {orders.filter(o => normalizedOrderStage(o.status) === 'Need to Order').length}
+                  <div className="text-xs text-[#8C6F54] mt-0.5 num-normal">
+                    {formatINR(
+                      orders
+                        .filter(o => normalizedOrderStage(o.status) === 'Order Placed')
+                        .reduce((s, o) => s + (o.total || 0), 0)
+                    )}
                   </div>
                 </div>
-                <div className="p-5 rounded-xl bg-white border border-[#DEC49E] shadow-sm">
-                  <div className="text-sm text-[#8C6F54] font-medium">Delivered</div>
-                  <div className="text-2xl font-bold text-emerald-700 mt-1 num-normal">
+                <div className="p-4 sm:p-5 rounded-xl bg-white border border-[#DEC49E] shadow-sm">
+                  <div className="text-xs sm:text-sm text-[#8C6F54] font-medium">Need to Order</div>
+                  <div className="text-xl sm:text-2xl font-bold text-amber-800 mt-1 num-normal">
+                    {orders.filter(o => normalizedOrderStage(o.status) === 'Need to Order').length}
+                  </div>
+                  <div className="text-xs text-[#8C6F54] mt-0.5 num-normal">
+                    {formatINR(
+                      orders
+                        .filter(o => normalizedOrderStage(o.status) === 'Need to Order')
+                        .reduce((s, o) => s + (o.total || 0), 0)
+                    )}
+                  </div>
+                </div>
+                <div className="p-4 sm:p-5 rounded-xl bg-white border border-[#DEC49E] shadow-sm">
+                  <div className="text-xs sm:text-sm text-[#8C6F54] font-medium">Delivered</div>
+                  <div className="text-xl sm:text-2xl font-bold text-emerald-700 mt-1 num-normal">
                     {orders.filter(o => normalizedOrderStage(o.status) === 'Delivered').length}
+                  </div>
+                  <div className="text-xs text-[#8C6F54] mt-0.5 num-normal">
+                    {formatINR(
+                      orders
+                        .filter(o => normalizedOrderStage(o.status) === 'Delivered')
+                        .reduce((s, o) => s + (o.total || 0), 0)
+                    )}
                   </div>
                 </div>
               </div>
@@ -1331,6 +1301,33 @@ export default function OwnerPortalPage() {
           {/* TAB: PRODUCTS */}
           {activeTab === 'products' && (
             <div className="space-y-6">
+              {/* Filtered Product Summary Cards */}
+              <div className="grid grid-cols-3 gap-3 sm:gap-4">
+                <div className="p-4 sm:p-5 rounded-xl bg-white border border-[#DEC49E] shadow-sm">
+                  <div className="text-xs sm:text-sm text-[#8C6F54] font-medium">Products</div>
+                  <div className="text-xl sm:text-2xl font-bold text-[#4B2E1E] mt-1 num-normal">
+                    {filteredProducts.length}
+                  </div>
+                  <div className="text-xs text-[#8C6F54] mt-0.5">
+                    {filteredProducts.length !== products.length ? `Of ${products.length} total` : 'Total catalog'}
+                  </div>
+                </div>
+                <div className="p-4 sm:p-5 rounded-xl bg-white border border-[#DEC49E] shadow-sm">
+                  <div className="text-xs sm:text-sm text-[#8C6F54] font-medium">Available Count</div>
+                  <div className="text-xl sm:text-2xl font-bold text-[#4B2E1E] mt-1 num-normal">
+                    {filteredProducts.reduce((s, p) => s + (p.stockCount ?? 0), 0)}
+                  </div>
+                  <div className="text-xs text-[#8C6F54] mt-0.5">Units in stock</div>
+                </div>
+                <div className="p-4 sm:p-5 rounded-xl bg-white border border-[#DEC49E] shadow-sm">
+                  <div className="text-xs sm:text-sm text-[#8C6F54] font-medium">Stock Amount</div>
+                  <div className="text-xl sm:text-2xl font-bold text-[#4B2E1E] mt-1 num-normal">
+                    {formatINR(filteredProducts.reduce((s, p) => s + (p.price || 0) * (p.stockCount ?? 0), 0))}
+                  </div>
+                  <div className="text-xs text-[#8C6F54] mt-0.5">Filtered value</div>
+                </div>
+              </div>
+
               <div className="flex flex-col lg:flex-row gap-3 justify-between items-stretch lg:items-center bg-white p-4 rounded-xl border border-[#DEC49E] shadow-sm">
                 <div className="relative flex-1 max-w-md">
                   <Search className="w-4 h-4 text-[#8C6F54] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1419,7 +1416,7 @@ export default function OwnerPortalPage() {
                             <div className="flex items-start justify-between gap-2">
                               <div>
                                 {product.productCode && (
-                                  <div className="text-[11px] font-semibold text-[#8C6F54] num-normal">
+                                  <div className="text-xs font-semibold text-[#8C6F54] num-normal">
                                     Code: {product.productCode}
                                   </div>
                                 )}
@@ -1716,11 +1713,11 @@ export default function OwnerPortalPage() {
                                   {product.name}
                                 </h3>
                                 {(product.stockCount ?? 0) > 0 ? (
-                                  <span className="shrink-0 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 num-normal">
+                                  <span className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 num-normal">
                                     Qty: {product.stockCount}
                                   </span>
                                 ) : (
-                                  <span className="shrink-0 inline-flex items-center gap-1 text-[11px] font-semibold text-red-700 bg-red-50 px-2 py-0.5 rounded-md border border-red-200">
+                                  <span className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-red-700 bg-red-50 px-2 py-0.5 rounded-md border border-red-200">
                                     Out of Stock
                                   </span>
                                 )}
@@ -2628,7 +2625,7 @@ export default function OwnerPortalPage() {
               setActiveTab('inventory');
               setIsMobileMoreOpen(false);
             }}
-            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
+            className={`flex flex-col items-center justify-center gap-1 text-xs font-semibold transition-colors ${
               activeTab === 'inventory' && !isMobileMoreOpen
                 ? 'text-[#4B2E1E] border-t-2 border-[#4B2E1E] bg-[#FAF6F0]/60'
                 : 'text-[#8C6F54]'
@@ -2644,7 +2641,7 @@ export default function OwnerPortalPage() {
               setActiveTab('products');
               setIsMobileMoreOpen(false);
             }}
-            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
+            className={`flex flex-col items-center justify-center gap-1 text-xs font-semibold transition-colors ${
               activeTab === 'products' && !isMobileMoreOpen
                 ? 'text-[#4B2E1E] border-t-2 border-[#4B2E1E] bg-[#FAF6F0]/60'
                 : 'text-[#8C6F54]'
@@ -2660,7 +2657,7 @@ export default function OwnerPortalPage() {
               setActiveTab('orders');
               setIsMobileMoreOpen(false);
             }}
-            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
+            className={`flex flex-col items-center justify-center gap-1 text-xs font-semibold transition-colors ${
               activeTab === 'orders' && !isMobileMoreOpen
                 ? 'text-[#4B2E1E] border-t-2 border-[#4B2E1E] bg-[#FAF6F0]/60'
                 : 'text-[#8C6F54]'
@@ -2676,7 +2673,7 @@ export default function OwnerPortalPage() {
               setActiveTab('expenses');
               setIsMobileMoreOpen(false);
             }}
-            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
+            className={`flex flex-col items-center justify-center gap-1 text-xs font-semibold transition-colors ${
               activeTab === 'expenses' && !isMobileMoreOpen
                 ? 'text-[#4B2E1E] border-t-2 border-[#4B2E1E] bg-[#FAF6F0]/60'
                 : 'text-[#8C6F54]'
@@ -2689,7 +2686,7 @@ export default function OwnerPortalPage() {
           <button
             type="button"
             onClick={() => setIsMobileMoreOpen(prev => !prev)}
-            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
+            className={`flex flex-col items-center justify-center gap-1 text-xs font-semibold transition-colors ${
               isMobileMoreOpen || ['revenue', 'clients', 'inquiries'].includes(activeTab)
                 ? 'text-[#4B2E1E] border-t-2 border-[#4B2E1E] bg-[#FAF6F0]/60'
                 : 'text-[#8C6F54]'

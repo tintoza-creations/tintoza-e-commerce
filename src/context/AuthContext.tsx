@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User } from '@/types';
+import { ownerService } from '@/lib/owner-service';
 
 interface AuthContextType {
   user: User | null;
@@ -39,39 +40,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const requestOtp = async (phone: string) => {
-    try {
-      const res = await fetch('/api/auth/otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'send_otp', phone }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        return { success: true, role: data.role };
-      }
-      return { success: false, error: data.error || 'Failed to send OTP' };
-    } catch {
-      return { success: false, error: 'Network error sending OTP' };
-    }
+    return ownerService.sendOwnerOtp(phone);
   };
 
   const verifyOtp = async (phone: string, otp: string) => {
-    try {
-      const res = await fetch('/api/auth/otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'verify_otp', phone, otp }),
-      });
-      const data = await res.json();
-      if (data.success && data.user && data.user.role === 'owner') {
-        setUser(data.user);
-        localStorage.setItem('tintoza_user', JSON.stringify(data.user));
-        return { success: true, user: data.user };
-      }
-      return { success: false, error: data.error || 'Invalid OTP' };
-    } catch {
-      return { success: false, error: 'Network error verifying OTP' };
+    const data = await ownerService.verifyOwnerOtp(phone, otp);
+    if (data.success && data.user && data.user.role === 'owner') {
+      setUser(data.user);
+      localStorage.setItem('tintoza_user', JSON.stringify(data.user));
+      return { success: true, user: data.user };
     }
+    return { success: false, error: data.error || 'Invalid OTP' };
   };
 
   const logout = () => {

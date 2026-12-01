@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import { InventoryItem, InventoryLog, ExpenseCategory } from '@/types';
 import { formatINR } from '@/lib/utils';
+import { ownerService } from '@/lib/owner-service';
 import {
   Plus,
   Minus,
@@ -82,15 +83,6 @@ export default function InventorySection({
     ExpenseCategory.BOARD,
   ];
 
-  const metrics = useMemo(() => {
-    const totalItems = items.length;
-    const totalUnits = items.reduce((sum, item) => sum + (item.quantity || 0), 0);
-    const outOfStockCount = items.filter((item) => item.quantity <= 0).length;
-    const lowStockCount = items.filter((item) => item.quantity > 0 && item.quantity <= item.minStock).length;
-    const totalValue = items.reduce((sum, item) => sum + (item.quantity || 0) * (item.unitPrice || 0), 0);
-    return { totalItems, totalUnits, outOfStockCount, lowStockCount, totalValue };
-  }, [items]);
-
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
       const q = searchQuery.trim().toLowerCase();
@@ -113,6 +105,18 @@ export default function InventorySection({
       return matchesSearch && matchesCategory && matchesStock;
     });
   }, [items, searchQuery, categoryFilter, stockFilter]);
+
+  const isFiltered =
+    searchQuery.trim() !== '' || categoryFilter !== 'all' || stockFilter !== 'all';
+
+  const metrics = useMemo(() => {
+    const totalItems = filteredItems.length;
+    const totalUnits = filteredItems.reduce((sum, item) => sum + (item.quantity || 0), 0);
+    const outOfStockCount = filteredItems.filter((item) => item.quantity <= 0).length;
+    const lowStockCount = filteredItems.filter((item) => item.quantity > 0 && item.quantity <= item.minStock).length;
+    const totalValue = filteredItems.reduce((sum, item) => sum + (item.quantity || 0) * (item.unitPrice || 0), 0);
+    return { totalItems, totalUnits, outOfStockCount, lowStockCount, totalValue };
+  }, [filteredItems]);
 
   const openAddItemModal = (presetCategory?: string) => {
     setEditingItem(null);
@@ -161,61 +165,41 @@ export default function InventorySection({
     setSavingItem(true);
     try {
       if (editingItem) {
-        const res = await fetch('/api/owner/inventory', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            id: editingItem.id,
-            action: 'update_details',
-            name: itemName.trim(),
-            category: finalCat,
-            sku: itemSku.trim(),
-            unit: itemUnit,
-            minStock: Number(itemMinStock) || 0,
-            unitPrice: Number(itemUnitPrice) || 0,
-            supplier: itemSupplier.trim(),
-            location: itemLocation.trim(),
-            details: itemDetails.trim(),
-          }),
+        await ownerService.updateInventoryDetails(editingItem.id, {
+          name: itemName.trim(),
+          category: finalCat,
+          sku: itemSku.trim(),
+          unit: itemUnit,
+          minStock: Number(itemMinStock) || 0,
+          unitPrice: Number(itemUnitPrice) || 0,
+          supplier: itemSupplier.trim(),
+          location: itemLocation.trim(),
+          details: itemDetails.trim(),
         });
-        const data = await res.json();
-        if (data.success) {
-          onNotify(`Updated inventory item "${itemName.trim()}"`);
-          setIsItemModalOpen(false);
-          await onRefresh();
-        } else {
-          alert(data.error || 'Failed to update inventory item');
-        }
+        onNotify(`Updated inventory item "${itemName.trim()}"`);
+        setIsItemModalOpen(false);
+        await onRefresh();
       } else {
-        const res = await fetch('/api/owner/inventory', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name: itemName.trim(),
-            category: finalCat,
-            sku: itemSku.trim(),
-            unit: itemUnit,
-            quantity: Number(itemQuantity) || 0,
-            minStock: Number(itemMinStock) || 5,
-            unitPrice: Number(itemUnitPrice) || 0,
-            supplier: itemSupplier.trim(),
-            location: itemLocation.trim(),
-            details: itemDetails.trim(),
-            recordExpense: recordInitialExpense,
-            expenseAmount: Number(initialExpenseAmount) || 0,
-          }),
+        await ownerService.addInventoryItem({
+          name: itemName.trim(),
+          category: finalCat,
+          sku: itemSku.trim(),
+          unit: itemUnit,
+          quantity: Number(itemQuantity) || 0,
+          minStock: Number(itemMinStock) || 5,
+          unitPrice: Number(itemUnitPrice) || 0,
+          supplier: itemSupplier.trim(),
+          location: itemLocation.trim(),
+          details: itemDetails.trim(),
+          recordExpense: recordInitialExpense,
+          expenseAmount: Number(initialExpenseAmount) || 0,
         });
-        const data = await res.json();
-        if (data.success) {
-          onNotify(`Added "${itemName.trim()}" (${Number(itemQuantity) || 0} ${itemUnit}) to inventory`);
-          setIsItemModalOpen(false);
-          await onRefresh();
-        } else {
-          alert(data.error || 'Failed to add inventory item');
-        }
+        onNotify(`Added "${itemName.trim()}" (${Number(itemQuantity) || 0} ${itemUnit}) to inventory`);
+        setIsItemModalOpen(false);
+        await onRefresh();
       }
-    } catch {
-      alert('Error saving inventory item');
+    } catch (err: any) {
+      alert(err?.message || 'Error saving inventory item');
     } finally {
       setSavingItem(false);
     }
@@ -224,26 +208,16 @@ export default function InventorySection({
   const handleQuickCountStep = async (item: InventoryItem, delta: number) => {
     if (delta < 0 && item.quantity <= 0) return;
     try {
-      const res = await fetch('/api/owner/inventory', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: item.id,
-          action: 'adjust_stock',
-          mode: delta > 0 ? 'in' : 'out',
-          amount: Math.abs(delta),
-          notes: delta > 0 ? 'Quick stock +1' : 'Quick stock -1',
-        }),
+      const updated = await ownerService.adjustInventoryCount({
+        id: item.id,
+        mode: delta > 0 ? 'in' : 'out',
+        amount: Math.abs(delta),
+        notes: delta > 0 ? 'Quick stock +1' : 'Quick stock -1',
       });
-      const data = await res.json();
-      if (data.success) {
-        onNotify(`${item.name} count updated to ${data.item.quantity} ${item.unit}`);
-        await onRefresh();
-      } else {
-        alert(data.error || 'Failed to adjust count');
-      }
-    } catch {
-      alert('Error adjusting item count');
+      onNotify(`${item.name} count updated to ${updated.quantity} ${item.unit}`);
+      await onRefresh();
+    } catch (err: any) {
+      alert(err?.message || 'Error adjusting item count');
     }
   };
 
@@ -267,29 +241,19 @@ export default function InventorySection({
 
     setSavingAdjust(true);
     try {
-      const res = await fetch('/api/owner/inventory', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: adjustingItem.id,
-          action: 'adjust_stock',
-          mode: adjustMode,
-          amount: amt,
-          notes: adjustNotes.trim() || (adjustMode === 'in' ? 'Stock added' : adjustMode === 'out' ? 'Stock used' : 'Manual count audit'),
-          recordExpense: adjustMode === 'in' && adjustRecordExpense,
-          expenseAmount: Number(adjustExpenseAmount) || 0,
-        }),
+      const updated = await ownerService.adjustInventoryCount({
+        id: adjustingItem.id,
+        mode: adjustMode,
+        amount: amt,
+        notes: adjustNotes.trim() || (adjustMode === 'in' ? 'Stock added' : adjustMode === 'out' ? 'Stock used' : 'Manual count audit'),
+        recordExpense: adjustMode === 'in' && adjustRecordExpense,
+        expenseAmount: Number(adjustExpenseAmount) || 0,
       });
-      const data = await res.json();
-      if (data.success) {
-        onNotify(`Updated "${adjustingItem.name}" count to ${data.item.quantity} ${adjustingItem.unit}`);
-        setAdjustingItem(null);
-        await onRefresh();
-      } else {
-        alert(data.error || 'Failed to update stock count');
-      }
-    } catch {
-      alert('Error updating stock count');
+      onNotify(`Updated "${adjustingItem.name}" count to ${updated.quantity} ${adjustingItem.unit}`);
+      setAdjustingItem(null);
+      await onRefresh();
+    } catch (err: any) {
+      alert(err?.message || 'Error updating stock count');
     } finally {
       setSavingAdjust(false);
     }
@@ -298,17 +262,12 @@ export default function InventorySection({
   const handleDeleteItem = async (item: InventoryItem) => {
     if (!confirm(`Delete "${item.name}" from inventory?`)) return;
     try {
-      const res = await fetch(`/api/owner/inventory?id=${item.id}`, { method: 'DELETE' });
-      const data = await res.json();
-      if (data.success) {
-        onNotify(`Deleted "${item.name}" from inventory`);
-        if (viewingItem?.id === item.id) setViewingItem(null);
-        await onRefresh();
-      } else {
-        alert(data.error || 'Failed to delete item');
-      }
-    } catch {
-      alert('Error deleting inventory item');
+      await ownerService.deleteInventoryItem(item.id);
+      onNotify(`Deleted "${item.name}" from inventory`);
+      if (viewingItem?.id === item.id) setViewingItem(null);
+      await onRefresh();
+    } catch (err: any) {
+      alert(err?.message || 'Error deleting inventory item');
     }
   };
 
@@ -326,18 +285,24 @@ export default function InventorySection({
 
   return (
     <div className="space-y-6">
-      {/* Top KPI Cards - 2x2 grid on mobile, 4 columns on desktop */}
+      {/* Top KPI Cards - Calculated dynamically from active filter */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-white p-4 sm:p-5 rounded-xl border border-[#DEC49E] shadow-sm">
-          <div className="text-xs sm:text-sm text-[#8C6F54] font-medium">Inventory Items</div>
+          <div className="text-xs sm:text-sm text-[#8C6F54] font-medium">
+            {isFiltered ? 'Filtered Items' : 'Inventory Items'}
+          </div>
           <div className="text-xl sm:text-2xl font-bold text-[#4B2E1E] mt-1 num-normal">{metrics.totalItems}</div>
-          <div className="text-[11px] sm:text-xs text-[#8C6F54] mt-0.5">Tracked in DB</div>
+          <div className="text-xs text-[#8C6F54] mt-0.5">
+            {isFiltered ? `Out of ${items.length} total items` : 'Tracked in DB'}
+          </div>
         </div>
 
         <div className="bg-white p-4 sm:p-5 rounded-xl border border-[#DEC49E] shadow-sm">
           <div className="text-xs sm:text-sm text-[#8C6F54] font-medium">Total Count</div>
           <div className="text-xl sm:text-2xl font-bold text-[#4B2E1E] mt-1 num-normal">{metrics.totalUnits}</div>
-          <div className="text-[11px] sm:text-xs text-[#8C6F54] mt-0.5">All units in stock</div>
+          <div className="text-xs text-[#8C6F54] mt-0.5">
+            {isFiltered ? 'Units in filtered items' : 'All units in stock'}
+          </div>
         </div>
 
         <div className="bg-white p-4 sm:p-5 rounded-xl border border-[#DEC49E] shadow-sm">
@@ -345,7 +310,7 @@ export default function InventorySection({
           <div className="text-xl sm:text-2xl font-bold text-amber-800 mt-1 num-normal">
             {metrics.lowStockCount + metrics.outOfStockCount}
           </div>
-          <div className="text-[11px] sm:text-xs text-[#8C6F54] mt-0.5">
+          <div className="text-xs text-[#8C6F54] mt-0.5">
             {metrics.lowStockCount} low, {metrics.outOfStockCount} out
           </div>
         </div>
@@ -355,7 +320,9 @@ export default function InventorySection({
           <div className="text-xl sm:text-2xl font-bold text-[#4B2E1E] mt-1 num-normal">
             {formatINR(metrics.totalValue)}
           </div>
-          <div className="text-[11px] sm:text-xs text-[#8C6F54] mt-0.5">Current valuation</div>
+          <div className="text-xs text-[#8C6F54] mt-0.5">
+            {isFiltered ? 'Filtered valuation' : 'Current valuation'}
+          </div>
         </div>
       </div>
 
@@ -373,7 +340,7 @@ export default function InventorySection({
                   : 'bg-[#FAF6F0] text-[#4B2E1E] border border-[#DEC49E] hover:bg-[#E6D5C1]/60'
               }`}
             >
-              Items ({items.length})
+              Items ({filteredItems.length}{isFiltered ? ` / ${items.length}` : ''})
             </button>
             <button
               type="button"
@@ -768,7 +735,7 @@ export default function InventorySection({
                           {log.previousQty} → <strong>{log.newQty}</strong> {log.unit}
                         </span>
                       </div>
-                      <div className="flex items-center justify-between text-[11px] text-[#8C6F54]">
+                      <div className="flex items-center justify-between text-xs text-[#8C6F54]">
                         <span>{new Date(log.createdAt).toLocaleString('en-IN')}</span>
                         {log.costAmount > 0 && <span className="font-semibold text-[#4B2E1E]">{formatINR(log.costAmount)}</span>}
                       </div>
