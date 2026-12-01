@@ -12,8 +12,6 @@
     "lint": "next lint"
   },
   "dependencies": {
-    "@capacitor/android": "^6.2.4",
-    "@capacitor/core": "^6.2.4",
     "@next/swc-wasm-nodejs": "^14.2.33",
     "@supabase/supabase-js": "^2.119.2",
     "lucide-react": "^0.453.0",
@@ -23,7 +21,6 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
-    "@capacitor/cli": "^6.2.4",
     "@types/node": "^20.17.6",
     "@types/pg": "^8.23.1",
     "@types/react": "^18.3.12",

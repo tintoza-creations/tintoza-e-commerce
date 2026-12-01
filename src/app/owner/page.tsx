@@ -553,6 +553,29 @@ export default function OwnerPortalPage() {
     );
   }
 
+  // Strictly block logged-in customers from accessing Owner view
+  if (user && user.role === 'customer') {
+    return (
+      <div className="min-h-screen bg-[#F8F1E6] flex items-center justify-center p-4 font-sans">
+        <div className="w-full max-w-md bg-white rounded-2xl shadow-lg border border-[#DEC49E] p-6 text-center space-y-4">
+          <div className="w-16 h-16 mx-auto rounded-2xl bg-[#FAF6F0] p-2 border border-[#DEC49E] flex items-center justify-center">
+            <img src="/images/logo/logo.png" alt="TINTOZA" className="w-full h-full object-contain" />
+          </div>
+          <h1 className="text-xl font-bold text-[#4B2E1E]">Owner Access Only</h1>
+          <p className="text-sm text-[#8C6F54]">
+            Customer accounts cannot access the Owner Management Portal.
+          </p>
+          <a
+            href="/"
+            className="inline-block w-full py-2.5 px-4 bg-[#4B2E1E] text-[#F8F1E6] rounded-xl text-sm font-semibold hover:bg-[#382216]"
+          >
+            Return to Shopping Page
+          </a>
+        </div>
+      </div>
+    );
+  }
+
   if (!user || !isOwner) {
     return <OwnerLogin />;
   }

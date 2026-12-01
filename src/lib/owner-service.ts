@@ -8,7 +8,8 @@ import {
   ClientRecord,
   InventoryItem,
   InventoryLog,
-  InventoryLogAction
+  InventoryLogAction,
+  ShippingAddress
 } from '@/types';
 import { ExpenseCategory } from '@/enums/category.enum';
 
@@ -592,5 +593,265 @@ export const ownerService = {
   deleteExpense: async (id: string) => {
     const { error } = await supabase.from('expenses').delete().eq('id', id);
     if (error) throw new Error(error.message);
+  },
+
+  // ========================================================
+  // CUSTOMER AUTH (MOBILE-ONLY LOGIN & REGISTRATION), ADDRESSES & ORDERS
+  // ========================================================
+  loginCustomerByPhone: async (
+    phone: string
+  ): Promise<{ success: boolean; user?: User; token?: string; notRegistered?: boolean; error?: string }> => {
+    const cleanPhone = (phone || '').replace(/\D/g, '').slice(-10);
+    if (!cleanPhone || cleanPhone.length < 10) {
+      return { success: false, error: 'Please enter a valid 10-digit mobile number.' };
+    }
+    if (cleanPhone === OWNER_PHONE) {
+      return {
+        success: false,
+        error: 'This number belongs to the owner account. Please use a customer mobile number.'
+      };
+    }
+
+    const { data, error } = await supabase
+      .from('users')
+      .select('*')
+      .eq('phone', cleanPhone)
+      .eq('role', 'customer')
+      .limit(1);
+
+    if (error) {
+      return { success: false, error: error.message };
+    }
+
+    if (!data || data.length === 0) {
+      return {
+        success: false,
+        notRegistered: true,
+        error: 'Mobile number is not registered yet. Please register to continue.'
+      };
+    }
+
+    const row = data[0];
+    const addresses: ShippingAddress[] =
+      typeof row.addresses === 'string' ? JSON.parse(row.addresses) : row.addresses || [];
+
+    const customer: User = {
+      id: row.id,
+      name: row.name || `Customer ${cleanPhone.slice(-4)}`,
+      email: row.email || '',
+      phone: row.phone,
+      role: 'customer',
+      addresses
+    };
+
+    const persistentToken = `tintoza_cust_${customer.id}_${cleanPhone}`;
+    return { success: true, user: customer, token: persistentToken };
+  },
+
+  registerCustomer: async (input: {
+    name: string;
+    phone: string;
+    address: Omit<ShippingAddress, 'id' | 'isDefault'>;
+  }): Promise<{ success: boolean; user?: User; token?: string; error?: string }> => {
+    const cleanPhone = (input.phone || '').replace(/\D/g, '').slice(-10);
+    const trimmedName = (input.name || '').trim();
+
+    if (!trimmedName) {
+      return { success: false, error: 'Please enter your full name.' };
+    }
+    if (!cleanPhone || cleanPhone.length < 10) {
+      return { success: false, error: 'Please enter a valid 10-digit mobile number.' };
+    }
+    if (cleanPhone === OWNER_PHONE) {
+      return {
+        success: false,
+        error: 'This number is reserved for owner access. Please use a different mobile number.'
+      };
+    }
+    if (!input.address.street.trim() || !input.address.city.trim()) {
+      return { success: false, error: 'Please enter your complete delivery address and city.' };
+    }
+
+    // If customer phone already exists, sign them in instead of creating duplicate
+    const { data: existing } = await supabase
+      .from('users')
+      .select('*')
+      .eq('phone', cleanPhone)
+      .eq('role', 'customer')
+      .limit(1);
+
+    if (existing && existing.length > 0) {
+      const existingRow = existing[0];
+      const existingAddresses: ShippingAddress[] =
+        typeof existingRow.addresses === 'string'
+          ? JSON.parse(existingRow.addresses)
+          : existingRow.addresses || [];
+      const customer: User = {
+        id: existingRow.id,
+        name: existingRow.name,
+        email: existingRow.email || '',
+        phone: existingRow.phone,
+        role: 'customer',
+        addresses: existingAddresses
+      };
+      return {
+        success: true,
+        user: customer,
+        token: `tintoza_cust_${customer.id}_${cleanPhone}`
+      };
+    }
+
+    const firstAddress: ShippingAddress = {
+      id: `addr-${Date.now()}`,
+      label: input.address.label?.trim() || 'Home',
+      fullName: input.address.fullName?.trim() || trimmedName,
+      phone: input.address.phone?.trim() || cleanPhone,
+      street: input.address.street.trim(),
+      city: input.address.city.trim(),
+      state: input.address.state.trim() || '-',
+      postalCode: input.address.postalCode.trim() || '-',
+      country: input.address.country || 'India',
+      isDefault: true
+    };
+
+    const userId = `usr-cust-${Date.now()}`;
+    const userRow = {
+      id: userId,
+      name: trimmedName,
+      email: `${cleanPhone}@customer.tintoza.local`,
+      phone: cleanPhone,
+      role: 'customer',
+      addresses: [firstAddress]
+    };
+
+    const { data, error } = await supabase.from('users').insert([userRow]).select().single();
+    if (error || !data) {
+      return { success: false, error: error?.message || 'Registration failed.' };
+    }
+
+    // Also ensure customer exists in clients table
+    const { data: existingClient } = await supabase
+      .from('clients')
+      .select('id')
+      .eq('phone', cleanPhone)
+      .limit(1);
+
+    if (!existingClient || existingClient.length === 0) {
+      await supabase.from('clients').insert([
+        {
+          id: `cli-${Date.now()}`,
+          name: trimmedName,
+          phone: cleanPhone,
+          email: '',
+          city: `${firstAddress.city}, ${firstAddress.state}`,
+          total_orders: 0,
+          lifetime_spend: 0,
+          last_order_date: new Date().toISOString().split('T')[0],
+          status: 'Active'
+        }
+      ]);
+    }
+
+    const customer: User = {
+      id: data.id,
+      name: data.name,
+      email: data.email || '',
+      phone: data.phone,
+      role: 'customer',
+      addresses: [firstAddress]
+    };
+
+    return {
+      success: true,
+      user: customer,
+      token: `tintoza_cust_${customer.id}_${cleanPhone}`
+    };
+  },
+
+  refreshCustomerProfile: async (userId: string): Promise<User | null> => {
+    const { data, error } = await supabase
+      .from('users')
+      .select('*')
+      .eq('id', userId)
+      .eq('role', 'customer')
+      .single();
+    if (error || !data) return null;
+    const addresses: ShippingAddress[] =
+      typeof data.addresses === 'string' ? JSON.parse(data.addresses) : data.addresses || [];
+    return {
+      id: data.id,
+      name: data.name,
+      email: data.email || '',
+      phone: data.phone || '',
+      role: 'customer',
+      addresses
+    };
+  },
+
+  saveCustomerAddresses: async (userId: string, addresses: ShippingAddress[]): Promise<ShippingAddress[]> => {
+    const { data, error } = await supabase
+      .from('users')
+      .update({ addresses })
+      .eq('id', userId)
+      .eq('role', 'customer')
+      .select()
+      .single();
+    if (error || !data) throw new Error(error?.message || 'Failed to update addresses');
+    return typeof data.addresses === 'string' ? JSON.parse(data.addresses) : data.addresses || [];
+  },
+
+  getCustomerOrders: async (userId: string, phone?: string): Promise<Order[]> => {
+    let query = supabase.from('orders').select('*').order('created_at', { ascending: false });
+    if (phone) {
+      query = query.or(`user_id.eq.${userId},customer_phone.eq.${phone}`);
+    } else {
+      query = query.eq('user_id', userId);
+    }
+    const { data, error } = await query;
+    if (error || !data) return [];
+    return data.map(formatOrderFromDb);
+  },
+
+  placeCustomerOrder: async (params: {
+    customer: User;
+    address: ShippingAddress;
+    items: { product: Product; quantity: number }[];
+  }): Promise<Order> => {
+    const total = params.items.reduce((sum, entry) => sum + entry.product.price * entry.quantity, 0);
+
+    // Build order items
+    const orderItems = params.items.map((entry) => ({
+      productId: entry.product.id,
+      productName: entry.product.productCode
+        ? `[${entry.product.productCode}] ${entry.product.name}`
+        : entry.product.name,
+      price: entry.product.price,
+      quantity: entry.quantity,
+      image: entry.product.images?.[0] || '',
+      size: entry.product.dimensions || ''
+    }));
+
+    const order = await ownerService.createOrder({
+      userId: params.customer.id,
+      customerName: params.address.fullName || params.customer.name,
+      customerEmail: params.customer.email || `${params.customer.phone}@customer.tintoza.local`,
+      customerPhone: params.address.phone || params.customer.phone,
+      shippingAddress: params.address,
+      items: orderItems,
+      subtotal: total,
+      discount: 0,
+      shipping: 0,
+      total,
+      status: 'Order Placed'
+    });
+
+    // Decrement stock_count on ordered products
+    for (const entry of params.items) {
+      const currentCount = Number(entry.product.stockCount ?? 0);
+      const nextCount = Math.max(0, currentCount - entry.quantity);
+      await ownerService.updateProduct(entry.product.id, { stockCount: nextCount });
+    }
+
+    return order;
   }
 };
