@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import OwnerLogin from '@/components/OwnerLogin';
 import InventorySection from '@/components/InventorySection';
+import { BrandLogo } from '@/components/BrandLogo';
 import {
   Product,
   Order,
@@ -90,8 +91,9 @@ export default function OwnerPortalPage() {
   const [newProductCategory, setNewProductCategory] = useState<string>('texture');
   const [customCategoryText, setCustomCategoryText] = useState('');
   const [newProductPrice, setNewProductPrice] = useState('');
+  const [newProductPriceQty, setNewProductPriceQty] = useState('');
   const [newProductOriginalPrice, setNewProductOriginalPrice] = useState('');
-  const [newProductStockCount, setNewProductStockCount] = useState('1');
+  const [newProductStockCount, setNewProductStockCount] = useState('');
   const [newProductDimensions, setNewProductDimensions] = useState('24" x 36" (60 x 90 cm)');
   const [newProductMedium, setNewProductMedium] = useState('Plaster & Acrylic on Canvas');
   const [newProductDesc, setNewProductDesc] = useState('');
@@ -191,8 +193,9 @@ export default function OwnerPortalPage() {
     setNewProductCategory('texture');
     setCustomCategoryText('');
     setNewProductPrice('');
+    setNewProductPriceQty('');
     setNewProductOriginalPrice('');
-    setNewProductStockCount('1');
+    setNewProductStockCount('');
     setNewProductDimensions('24" x 36" (60 x 90 cm)');
     setNewProductMedium('Plaster & Acrylic on Canvas');
     setNewProductDesc('');
@@ -209,8 +212,11 @@ export default function OwnerPortalPage() {
     setNewProductCategory(isStandard ? product.category : 'custom');
     setCustomCategoryText(isStandard ? '' : product.categoryLabel || product.category);
     setNewProductPrice(String(product.price));
+    setNewProductPriceQty(String(product.priceQty ?? 1));
     setNewProductOriginalPrice(product.originalPrice ? String(product.originalPrice) : '');
-    setNewProductStockCount(String(product.stockCount ?? 0));
+    setNewProductStockCount(
+      product.stockCount !== undefined && product.stockCount !== null ? String(product.stockCount) : ''
+    );
     setNewProductDimensions(product.dimensions || '');
     setNewProductMedium(product.medium || '');
     setNewProductDesc(product.description || '');
@@ -229,8 +235,11 @@ export default function OwnerPortalPage() {
     setNewProductCategory(isStandard ? product.category : 'custom');
     setCustomCategoryText(isStandard ? '' : product.categoryLabel || product.category);
     setNewProductPrice(String(product.price));
+    setNewProductPriceQty(String(product.priceQty ?? 1));
     setNewProductOriginalPrice(product.originalPrice ? String(product.originalPrice) : '');
-    setNewProductStockCount(String(product.stockCount ?? 1));
+    setNewProductStockCount(
+      product.stockCount !== undefined && product.stockCount !== null ? String(product.stockCount) : ''
+    );
     setNewProductDimensions(product.dimensions || '');
     setNewProductMedium(product.medium || '');
     setNewProductDesc(product.description || '');
@@ -272,8 +281,16 @@ export default function OwnerPortalPage() {
 
   const handleAddProduct = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newProductName || !newProductPrice) {
+    if (!newProductName.trim() || !newProductPrice || Number(newProductPrice) <= 0) {
       alert('Please enter product title and price');
+      return;
+    }
+    if (!newProductPriceQty || Number(newProductPriceQty) < 1) {
+      alert('Please enter Qty for the entered price (e.g. 1)');
+      return;
+    }
+    if (!newProductDesc.trim()) {
+      alert('Please enter a product description so customers can view item details clearly');
       return;
     }
 
@@ -288,7 +305,11 @@ export default function OwnerPortalPage() {
         : customCategoryText || 'Custom Category';
 
     const cleanedImages = newProductImages.map(u => u.trim()).filter(Boolean).slice(0, 5);
-    const parsedStock = Math.max(0, Math.round(Number(newProductStockCount) || 0));
+    const parsedPriceQty = Math.max(1, Math.round(Number(newProductPriceQty)));
+    const parsedStock =
+      newProductStockCount.trim() !== '' && !Number.isNaN(Number(newProductStockCount))
+        ? Math.max(0, Math.round(Number(newProductStockCount)))
+        : null;
 
     try {
       if (editingProduct) {
@@ -298,6 +319,7 @@ export default function OwnerPortalPage() {
           category: catKey,
           categoryLabel: catLabel,
           price: Number(newProductPrice),
+          priceQty: parsedPriceQty,
           originalPrice: newProductOriginalPrice ? Number(newProductOriginalPrice) : undefined,
           stockCount: parsedStock,
           dimensions: newProductDimensions,
@@ -317,6 +339,7 @@ export default function OwnerPortalPage() {
           category: catKey,
           categoryLabel: catLabel,
           price: Number(newProductPrice),
+          priceQty: parsedPriceQty,
           originalPrice: newProductOriginalPrice ? Number(newProductOriginalPrice) : undefined,
           stockCount: parsedStock,
           dimensions: newProductDimensions,
@@ -330,8 +353,9 @@ export default function OwnerPortalPage() {
         setNewProductCode('');
         setNewProductName('');
         setNewProductPrice('');
+        setNewProductPriceQty('');
         setNewProductOriginalPrice('');
-        setNewProductStockCount('1');
+        setNewProductStockCount('');
         setNewProductDesc('');
         setNewProductImages(['']);
         fetchAllData();
@@ -558,9 +582,7 @@ export default function OwnerPortalPage() {
     return (
       <div className="min-h-screen bg-[#F8F1E6] flex items-center justify-center p-4 font-sans">
         <div className="w-full max-w-md bg-white rounded-2xl shadow-lg border border-[#DEC49E] p-6 text-center space-y-4">
-          <div className="w-16 h-16 mx-auto rounded-2xl bg-[#FAF6F0] p-2 border border-[#DEC49E] flex items-center justify-center">
-            <img src="/images/logo/logo.png" alt="TINTOZA" className="w-full h-full object-contain" />
-          </div>
+          <BrandLogo size="lg" className="mx-auto" />
           <h1 className="text-xl font-bold text-[#4B2E1E]">Owner Access Only</h1>
           <p className="text-sm text-[#8C6F54]">
             Customer accounts cannot access the Owner Management Portal.
@@ -592,13 +614,7 @@ export default function OwnerPortalPage() {
       {/* SIDEBAR - DESKTOP ONLY (BROWN THEME + LOGO) */}
       <aside className="hidden md:flex md:w-64 bg-[#F2EAE0] border-r border-[#DEC49E] flex-col shrink-0">
         <div className="p-5 border-b border-[#DEC49E] flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-white p-1.5 border border-[#DEC49E] shrink-0 flex items-center justify-center shadow-sm">
-            <img
-              src="/images/logo/logo.png"
-              alt="TINTOZA Logo"
-              className="w-full h-full object-contain"
-            />
-          </div>
+          <BrandLogo size="md" />
           <div className="min-w-0">
             <div className="text-base font-bold text-[#4B2E1E] truncate">TINTOZA Owner</div>
             <div className="text-xs text-[#8C6F54] truncate">+91 {user.phone}</div>
@@ -717,7 +733,7 @@ export default function OwnerPortalPage() {
             className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-white border border-[#DEC49E] text-sm font-semibold text-[#4B2E1E] hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition-colors"
           >
             <LogOut className="w-4 h-4" />
-            <span>Sign Out</span>
+            <span>Logout</span>
           </button>
         </div>
       </aside>
@@ -725,15 +741,9 @@ export default function OwnerPortalPage() {
       {/* MAIN CONTENT */}
       <main className="flex-1 flex flex-col min-w-0">
         {/* Mobile App Top Header Bar */}
-        <header className="md:hidden h-14 bg-[#4B2E1E] text-[#F8F1E6] px-4 flex items-center justify-between sticky top-0 z-30 shadow-sm">
+        <header className="md:hidden h-[56px] bg-[#4B2E1E] text-[#F8F1E6] px-4 flex items-center justify-between sticky top-0 z-30 shadow-sm">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-[#F8F1E6] p-1 shrink-0 flex items-center justify-center">
-              <img
-                src="/images/logo/logo.png"
-                alt="TINTOZA"
-                className="w-full h-full object-contain"
-              />
-            </div>
+            <BrandLogo size="sm" />
             <h1 className="text-base font-bold text-[#F8F1E6] truncate">
               {activeTab === 'inventory' && 'Inventory'}
               {activeTab === 'expenses' && 'Expenses'}
@@ -784,6 +794,15 @@ export default function OwnerPortalPage() {
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
+            <button
+              type="button"
+              onClick={logout}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#382216] text-[#F8F1E6] hover:bg-red-700 text-xs font-semibold transition-colors"
+              title="Logout"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Logout</span>
+            </button>
           </div>
         </header>
 
@@ -809,6 +828,15 @@ export default function OwnerPortalPage() {
               title="Refresh from Database"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={logout}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#DEC49E] bg-white hover:bg-red-50 hover:text-red-700 hover:border-red-200 text-sm font-semibold text-[#4B2E1E] transition-colors"
+              title="Logout"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Logout</span>
             </button>
             {activeTab === 'products' && (
               <button
@@ -1445,30 +1473,37 @@ export default function OwnerPortalPage() {
                                 )}
                                 <div className="font-bold text-base text-[#4B2E1E]">{product.name}</div>
                               </div>
-                              <div className="text-base font-bold text-[#4B2E1E] num-normal shrink-0">
-                                {formatINR(product.price)}
+                              <div className="text-right shrink-0">
+                                <div className="text-base font-bold text-[#4B2E1E] num-normal">
+                                  {formatINR(product.price)}
+                                </div>
+                                <div className="text-[11px] font-medium text-[#8C6F54] num-normal">
+                                  / {product.priceQty || 1} Qty
+                                </div>
                               </div>
                             </div>
-                            <div className="text-xs text-[#8C6F54] mt-0.5">{product.categoryLabel} • {product.dimensions}</div>
+                            <div className="text-xs text-[#8C6F54] mt-0.5">{product.categoryLabel}{product.dimensions ? ` • ${product.dimensions}` : ''}</div>
                             {product.description && (
-                              <div className="text-xs text-[#8C6F54] mt-1 line-clamp-2">{product.description}</div>
+                              <div className="text-xs text-[#4B2E1E]/80 bg-[#FAF6F0] px-2 py-1.5 rounded-lg border border-[#E6D5C1]/80 mt-1.5 line-clamp-2">
+                                {product.description}
+                              </div>
                             )}
                           </div>
                         </div>
 
                         <div className="flex items-center justify-between gap-2 bg-[#FAF6F0] px-3 py-2 rounded-lg border border-[#E6D5C1]">
-                          <span className="text-xs font-medium text-[#8C6F54]">Available Count:</span>
+                          <span className="text-xs font-medium text-[#8C6F54]">Available Qty:</span>
                           <div className="flex items-center gap-2">
                             <button
                               type="button"
                               onClick={() => handleUpdateProductStock(product, -1)}
-                              disabled={(product.stockCount || 0) <= 0}
+                              disabled={(product.stockCount ?? 0) <= 0}
                               className="w-8 h-8 rounded-lg border border-[#DEC49E] bg-white flex items-center justify-center text-[#4B2E1E] disabled:opacity-40"
                             >
                               <Minus className="w-3.5 h-3.5" />
                             </button>
                             <span className="min-w-[26px] text-center font-bold text-sm text-[#4B2E1E] num-normal">
-                              {product.stockCount ?? 0}
+                              {product.stockCount !== undefined ? product.stockCount : '—'}
                             </span>
                             <button
                               type="button"
@@ -1526,8 +1561,8 @@ export default function OwnerPortalPage() {
                           <th className="p-4">Item Name &amp; Description</th>
                           <th className="p-4">Category</th>
                           <th className="p-4">Size / Medium</th>
-                          <th className="p-4">Price</th>
-                          <th className="p-4">Available Count</th>
+                          <th className="p-4">Price / Qty</th>
+                          <th className="p-4">Available Qty</th>
                           <th className="p-4 text-right">Actions</th>
                         </tr>
                       </thead>
@@ -1575,21 +1610,24 @@ export default function OwnerPortalPage() {
                               <div>{product.medium}</div>
                             </td>
                             <td className="p-4 align-top font-bold text-[#4B2E1E] num-normal">
-                              {formatINR(product.price)}
+                              <div>{formatINR(product.price)}</div>
+                              <div className="text-[11px] font-normal text-[#8C6F54]">
+                                / {product.priceQty || 1} Qty
+                              </div>
                             </td>
                             <td className="p-4 align-top">
                               <div className="flex items-center gap-1.5">
                                 <button
                                   type="button"
                                   onClick={() => handleUpdateProductStock(product, -1)}
-                                  disabled={(product.stockCount || 0) <= 0}
+                                  disabled={(product.stockCount ?? 0) <= 0}
                                   className="w-6 h-6 rounded border border-[#DEC49E] bg-[#FAF6F0] hover:bg-[#E6D5C1] flex items-center justify-center text-[#4B2E1E] disabled:opacity-40"
                                   title="Decrease available count"
                                 >
                                   <Minus className="w-3 h-3" />
                                 </button>
                                 <span className="min-w-[28px] text-center font-bold text-[#4B2E1E] num-normal">
-                                  {product.stockCount ?? 0}
+                                  {product.stockCount !== undefined ? product.stockCount : '—'}
                                 </span>
                                 <button
                                   type="button"
@@ -1601,7 +1639,11 @@ export default function OwnerPortalPage() {
                                 </button>
                               </div>
                               <div className="mt-1">
-                                {(product.stockCount ?? 0) > 0 ? (
+                                {product.stockCount === undefined ? (
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                                    <CheckCircle2 className="w-3 h-3" /> Open Stock
+                                  </span>
+                                ) : product.stockCount > 0 ? (
                                   <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
                                     <CheckCircle2 className="w-3 h-3" /> Available
                                   </span>
@@ -1735,9 +1777,13 @@ export default function OwnerPortalPage() {
                                 <h3 className="text-base font-bold text-[#4B2E1E] leading-snug">
                                   {product.name}
                                 </h3>
-                                {(product.stockCount ?? 0) > 0 ? (
+                                {product.stockCount === undefined ? (
+                                  <span className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+                                    Open Stock
+                                  </span>
+                                ) : product.stockCount > 0 ? (
                                   <span className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 num-normal">
-                                    Qty: {product.stockCount}
+                                    Avail: {product.stockCount}
                                   </span>
                                 ) : (
                                   <span className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-red-700 bg-red-50 px-2 py-0.5 rounded-md border border-red-200">
@@ -1761,18 +1807,18 @@ export default function OwnerPortalPage() {
 
                               {/* Available Count Control on Card */}
                               <div className="pt-1 flex items-center justify-between text-xs bg-[#FAF6F0] px-2.5 py-1.5 rounded-lg border border-[#E6D5C1]">
-                                <span className="font-medium text-[#8C6F54]">Available Count:</span>
+                                <span className="font-medium text-[#8C6F54]">Available Qty:</span>
                                 <div className="flex items-center gap-1.5">
                                   <button
                                     type="button"
                                     onClick={() => handleUpdateProductStock(product, -1)}
-                                    disabled={(product.stockCount || 0) <= 0}
+                                    disabled={(product.stockCount ?? 0) <= 0}
                                     className="w-5 h-5 rounded border border-[#DEC49E] bg-white hover:bg-[#E6D5C1] flex items-center justify-center text-[#4B2E1E] disabled:opacity-40"
                                   >
                                     <Minus className="w-3 h-3" />
                                   </button>
                                   <span className="min-w-[22px] text-center font-bold text-[#4B2E1E] num-normal">
-                                    {product.stockCount ?? 0}
+                                    {product.stockCount !== undefined ? product.stockCount : '—'}
                                   </span>
                                   <button
                                     type="button"
@@ -1788,8 +1834,13 @@ export default function OwnerPortalPage() {
                             {/* Card Footer: Price + Actions */}
                             <div className="pt-3 border-t border-[#E6D5C1] flex items-center justify-between gap-2">
                               <div>
-                                <div className="text-lg font-bold text-[#4B2E1E] num-normal">
-                                  {formatINR(product.price)}
+                                <div className="flex items-baseline gap-1">
+                                  <span className="text-lg font-bold text-[#4B2E1E] num-normal">
+                                    {formatINR(product.price)}
+                                  </span>
+                                  <span className="text-xs font-medium text-[#8C6F54] num-normal">
+                                    / {product.priceQty || 1} Qty
+                                  </span>
                                 </div>
                                 {product.originalPrice && product.originalPrice > product.price && (
                                   <div className="text-xs text-[#8C6F54] line-through num-normal">
@@ -2033,7 +2084,7 @@ export default function OwnerPortalPage() {
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm font-medium text-[#4B2E1E] mb-1">Category *</label>
                   <select
@@ -2048,28 +2099,62 @@ export default function OwnerPortalPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-[#4B2E1E] mb-1">Price (₹) *</label>
-                  <input
-                    type="number"
-                    required
-                    value={newProductPrice}
-                    onChange={(e) => setNewProductPrice(e.target.value)}
-                    placeholder="e.g. 250"
-                    className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E] num-normal"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-[#4B2E1E] mb-1">Available Count *</label>
+                  <label className="block text-sm font-medium text-[#4B2E1E] mb-1">
+                    Available Qty (Optional)
+                  </label>
                   <input
                     type="number"
                     min="0"
-                    required
                     value={newProductStockCount}
                     onChange={(e) => setNewProductStockCount(e.target.value)}
-                    placeholder="e.g. 15"
+                    placeholder="Optional (no validation)"
                     className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E] num-normal"
                   />
+                  <p className="text-[11px] text-[#8C6F54] mt-1">
+                    Optional — leave blank if you don&apos;t want stock count limits
+                  </p>
                 </div>
+              </div>
+
+              <div className="p-3 rounded-xl bg-[#FAF6F0] border border-[#DEC49E] space-y-2">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-sm font-medium text-[#4B2E1E] mb-1">
+                      Price (₹) *
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      required
+                      value={newProductPrice}
+                      onChange={(e) => setNewProductPrice(e.target.value)}
+                      placeholder="e.g. 50"
+                      className="w-full px-3 py-2 bg-white border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E] num-normal"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-[#4B2E1E] mb-1">
+                      Qty (for this Price) *
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      required
+                      value={newProductPriceQty}
+                      onChange={(e) => setNewProductPriceQty(e.target.value)}
+                      placeholder="e.g. 1"
+                      className="w-full px-3 py-2 bg-white border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E] num-normal"
+                    />
+                  </div>
+                </div>
+                <p className="text-xs text-[#4B2E1E] font-medium num-normal">
+                  Customer view:{' '}
+                  <span className="font-bold">
+                    {newProductPrice ? formatINR(Number(newProductPrice)) : '₹50'}
+                  </span>{' '}
+                  is for{' '}
+                  <span className="font-bold">{newProductPriceQty || '1'} Qty</span>
+                </p>
               </div>
               {newProductCategory === 'custom' && (
                 <div>
@@ -2085,34 +2170,42 @@ export default function OwnerPortalPage() {
               )}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-medium text-[#4B2E1E] mb-1">Dimensions</label>
+                  <label className="block text-sm font-medium text-[#4B2E1E] mb-1">Dimensions / Size</label>
                   <input
                     type="text"
                     value={newProductDimensions}
                     onChange={(e) => setNewProductDimensions(e.target.value)}
+                    placeholder="e.g. 4 inch x 2 inch"
                     className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E]"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-[#4B2E1E] mb-1">Medium</label>
+                  <label className="block text-sm font-medium text-[#4B2E1E] mb-1">Medium / Material</label>
                   <input
                     type="text"
                     value={newProductMedium}
                     onChange={(e) => setNewProductMedium(e.target.value)}
+                    placeholder="e.g. Cotton Cord, Canvas"
                     className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-[#4B2E1E] mb-1">Description</label>
+                <label className="block text-sm font-medium text-[#4B2E1E] mb-1">
+                  Product Description (Visible to Customers) *
+                </label>
                 <textarea
                   rows={3}
+                  required
                   value={newProductDesc}
                   onChange={(e) => setNewProductDesc(e.target.value)}
-                  placeholder="Enter product description, details, finish, or notes..."
+                  placeholder="Describe what is included in 1 piece, size, color, material, finish, and care details..."
                   className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E]"
                 />
+                <p className="text-[11px] text-[#8C6F54] mt-1">
+                  Customers see this description clearly on the product card and detail view.
+                </p>
               </div>
 
               {/* Image URLs (Google Drive or Direct Links - Max 5) */}
@@ -2219,12 +2312,19 @@ export default function OwnerPortalPage() {
                   <div className="font-semibold text-[#4B2E1E] num-normal">{viewingProduct.productCode || '—'}</div>
                 </div>
                 <div>
-                  <div className="text-xs text-[#8C6F54]">Price</div>
-                  <div className="font-bold text-[#4B2E1E] num-normal">{formatINR(viewingProduct.price)}</div>
+                  <div className="text-xs text-[#8C6F54]">Price &amp; Qty</div>
+                  <div className="font-bold text-[#4B2E1E] num-normal">
+                    {formatINR(viewingProduct.price)}{' '}
+                    <span className="text-xs font-normal text-[#8C6F54]">
+                      / {viewingProduct.priceQty || 1} Qty
+                    </span>
+                  </div>
                 </div>
                 <div>
-                  <div className="text-xs text-[#8C6F54]">Available Count</div>
-                  <div className="font-bold text-[#4B2E1E] num-normal">{viewingProduct.stockCount ?? 0}</div>
+                  <div className="text-xs text-[#8C6F54]">Available Qty</div>
+                  <div className="font-bold text-[#4B2E1E] num-normal">
+                    {viewingProduct.stockCount !== undefined ? viewingProduct.stockCount : 'Open Stock'}
+                  </div>
                 </div>
                 <div>
                   <div className="text-xs text-[#8C6F54]">Dimensions / Size</div>
@@ -2733,9 +2833,7 @@ export default function OwnerPortalPage() {
           >
             <div className="flex items-center justify-between pb-3 border-b border-[#E6D5C1]">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#FAF6F0] p-1 border border-[#DEC49E] flex items-center justify-center">
-                  <img src="/images/logo/logo.png" alt="TINTOZA" className="w-full h-full object-contain" />
-                </div>
+                <BrandLogo size="sm" />
                 <div>
                   <div className="text-sm font-bold text-[#4B2E1E]">TINTOZA Owner</div>
                   <div className="text-xs text-[#8C6F54]">+91 {user.phone}</div>
@@ -2809,7 +2907,7 @@ export default function OwnerPortalPage() {
               className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-red-200 bg-red-50 text-sm font-semibold text-red-700"
             >
               <LogOut className="w-4 h-4" />
-              <span>Sign Out</span>
+              <span>Logout</span>
             </button>
           </div>
         </div>

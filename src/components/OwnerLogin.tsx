@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Phone, KeyRound, ShieldCheck, ArrowRight, CheckCircle } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { BrandLogo } from '@/components/BrandLogo';
 
 export default function OwnerLogin() {
   const router = useRouter();
@@ -64,14 +65,8 @@ export default function OwnerLogin() {
   return (
     <div className="min-h-screen bg-[#F8F1E6] flex items-center justify-center p-4 font-sans">
       <div className="w-full max-w-md bg-white rounded-2xl shadow-lg border border-[#DEC49E] overflow-hidden">
-        <div className="p-6 border-b border-[#DEC49E] bg-[#4B2E1E] text-[#F8F1E6] text-center">
-          <div className="w-20 h-20 mx-auto mb-3 rounded-2xl bg-[#F8F1E6] p-2 flex items-center justify-center shadow-sm border border-[#D4AF7A]/50">
-            <img
-              src="/images/logo/logo.png"
-              alt="TINTOZA Logo"
-              className="w-full h-full object-contain"
-            />
-          </div>
+        <div className="p-5 sm:p-6 border-b border-[#DEC49E] bg-[#4B2E1E] text-[#F8F1E6] text-center">
+          <BrandLogo size="lg" className="mx-auto mb-3" />
           <div className="text-xs font-semibold text-[#D4AF7A]">TINTOZA Owner Management</div>
           <h1 className="text-xl font-bold text-[#F8F1E6] mt-1">Owner Sign In</h1>
           <p className="text-sm text-[#E6D5C1] mt-1">

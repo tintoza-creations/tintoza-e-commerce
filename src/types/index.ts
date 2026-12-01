@@ -7,6 +7,7 @@ export interface Product {
   category: ProductCategory;
   categoryLabel: string;
   price: number;
+  priceQty?: number; // e.g. Price 50 is for 1 Qty (or pack of N Qty)
   originalPrice?: number;
   dimensions: string; // e.g. "24\" x 36\""
   medium: string;     // e.g. "Plaster & Acrylic on Canvas"
@@ -14,7 +15,7 @@ export interface Product {
   featured?: boolean;
   bestSeller?: boolean;
   inStock: boolean;
-  stockCount: number;
+  stockCount?: number; // Optional available stock count (undefined = untracked / always available)
   rating: number;
   reviewsCount: number;
   description: string;

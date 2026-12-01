@@ -25,7 +25,12 @@ const OWNER_USER: User = {
 };
 
 function formatProductFromDb(row: any): Product {
-  const stockCount = Number(row.stock_count ?? row.stockCount) || 0;
+  const rawStock = row.stock_count ?? row.stockCount;
+  const stockCount =
+    rawStock === null || rawStock === undefined || rawStock === ''
+      ? undefined
+      : Math.max(0, Math.round(Number(rawStock) || 0));
+  const priceQty = Math.max(1, Math.round(Number(row.price_qty ?? row.priceQty) || 1));
   return {
     id: row.id,
     productCode: row.product_code || row.productCode || '',
@@ -36,13 +41,14 @@ function formatProductFromDb(row: any): Product {
       row.categoryLabel ||
       (row.category === 'texture' ? 'Texture Art' : row.category === 'thread' ? 'Thread Art' : 'Canvas Art'),
     price: Number(row.price),
+    priceQty,
     originalPrice: row.original_price ? Number(row.original_price) : undefined,
     dimensions: row.dimensions || '',
     medium: row.medium || '',
     depth: row.depth || '',
     featured: Boolean(row.featured),
     bestSeller: Boolean(row.best_seller ?? row.bestSeller),
-    inStock: stockCount > 0 ? true : row.in_stock !== false,
+    inStock: stockCount === undefined ? row.in_stock !== false : stockCount > 0,
     stockCount,
     rating: Number(row.rating) || 5.0,
     reviewsCount: Number(row.reviews_count ?? row.reviewsCount) || 0,
@@ -131,6 +137,11 @@ function cleanImageUrls(images: unknown): string[] {
 
 export const ownerService = {
   // Auth
+  isOwnerPhone: (phone: string): boolean => {
+    const cleanPhone = (phone || '').replace(/\D/g, '').slice(-10);
+    return cleanPhone === OWNER_PHONE;
+  },
+
   sendOwnerOtp: async (phone: string): Promise<{ success: boolean; role?: string; error?: string }> => {
     const cleanPhone = (phone || '').replace(/\D/g, '').slice(-10);
     if (!cleanPhone || cleanPhone.length < 10) {
@@ -409,15 +420,18 @@ export const ownerService = {
     category: string;
     categoryLabel: string;
     price: number;
+    priceQty?: number;
     originalPrice?: number;
-    stockCount: number;
+    stockCount?: number | null;
     dimensions?: string;
     medium?: string;
     images?: string[];
     description?: string;
   }): Promise<Product> => {
     const newId = `tintoza-custom-${Date.now()}`;
-    const stockCount = Math.max(0, Math.round(Number(input.stockCount) || 0));
+    const hasStock = input.stockCount !== undefined && input.stockCount !== null && !Number.isNaN(Number(input.stockCount));
+    const stockCount = hasStock ? Math.max(0, Math.round(Number(input.stockCount))) : null;
+    const priceQty = Math.max(1, Math.round(Number(input.priceQty) || 1));
     const row = {
       id: newId,
       product_code: (input.productCode || '').trim(),
@@ -425,13 +439,14 @@ export const ownerService = {
       category: input.category,
       category_label: input.categoryLabel,
       price: Number(input.price),
+      price_qty: priceQty,
       original_price: input.originalPrice || null,
       dimensions: input.dimensions || '',
       medium: input.medium || '',
       depth: '',
       featured: false,
       best_seller: false,
-      in_stock: stockCount > 0,
+      in_stock: stockCount === null ? true : stockCount > 0,
       stock_count: stockCount,
       rating: 5.0,
       reviews_count: 0,
@@ -446,22 +461,28 @@ export const ownerService = {
     return formatProductFromDb(data);
   },
 
-  updateProduct: async (id: string, updates: Partial<Product>): Promise<Product> => {
+  updateProduct: async (id: string, updates: Omit<Partial<Product>, 'stockCount'> & { stockCount?: number | null }): Promise<Product> => {
     const rowUpdates: any = {};
     if (updates.productCode !== undefined) rowUpdates.product_code = updates.productCode;
     if (updates.name !== undefined) rowUpdates.name = updates.name;
     if (updates.category !== undefined) rowUpdates.category = updates.category;
     if (updates.categoryLabel !== undefined) rowUpdates.category_label = updates.categoryLabel;
     if (updates.price !== undefined) rowUpdates.price = updates.price;
+    if (updates.priceQty !== undefined) rowUpdates.price_qty = Math.max(1, Math.round(Number(updates.priceQty) || 1));
     if (updates.originalPrice !== undefined) rowUpdates.original_price = updates.originalPrice;
     if (updates.dimensions !== undefined) rowUpdates.dimensions = updates.dimensions;
     if (updates.medium !== undefined) rowUpdates.medium = updates.medium;
     if (updates.description !== undefined) rowUpdates.description = updates.description;
     if (updates.images !== undefined) rowUpdates.images = cleanImageUrls(updates.images);
-    if (updates.stockCount !== undefined) {
-      const count = Math.max(0, Math.round(Number(updates.stockCount) || 0));
-      rowUpdates.stock_count = count;
-      rowUpdates.in_stock = count > 0;
+    if ('stockCount' in updates) {
+      if (updates.stockCount === null || updates.stockCount === undefined) {
+        rowUpdates.stock_count = null;
+        rowUpdates.in_stock = true;
+      } else {
+        const count = Math.max(0, Math.round(Number(updates.stockCount) || 0));
+        rowUpdates.stock_count = count;
+        rowUpdates.in_stock = count > 0;
+      }
     }
 
     const { data, error } = await supabase.from('products').update(rowUpdates).eq('id', id).select().single();
@@ -845,11 +866,13 @@ export const ownerService = {
       status: 'Order Placed'
     });
 
-    // Decrement stock_count on ordered products
+    // Decrement stock_count on ordered products only when Available Qty is tracked
     for (const entry of params.items) {
-      const currentCount = Number(entry.product.stockCount ?? 0);
-      const nextCount = Math.max(0, currentCount - entry.quantity);
-      await ownerService.updateProduct(entry.product.id, { stockCount: nextCount });
+      if (entry.product.stockCount !== undefined && entry.product.stockCount !== null) {
+        const currentCount = Number(entry.product.stockCount);
+        const nextCount = Math.max(0, currentCount - entry.quantity);
+        await ownerService.updateProduct(entry.product.id, { stockCount: nextCount });
+      }
     }
 
     return order;

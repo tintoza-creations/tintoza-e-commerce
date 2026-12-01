@@ -6,6 +6,7 @@ import { ownerService } from '@/lib/owner-service';
 import { useAuth } from '@/context/AuthContext';
 import { formatINR, getPreviewImageUrl } from '@/lib/utils';
 import CustomerAuthModal from '@/components/CustomerAuthModal';
+import { BrandLogo } from '@/components/BrandLogo';
 import {
   Search,
   ShoppingCart,
@@ -36,6 +37,7 @@ export default function CustomerShop() {
   const {
     user,
     isCustomer,
+    isOwner,
     addDeliveryAddress,
     removeDeliveryAddress,
     setDefaultDeliveryAddress,
@@ -175,19 +177,14 @@ export default function CustomerShop() {
   };
 
   const addToCart = (product: Product, qty = 1) => {
-    const available = product.stockCount ?? 0;
-    if (available <= 0) {
-      showToast('This product is currently out of stock.');
-      return;
-    }
-
     setCart((prev) => {
       const existing = prev.find((c) => c.product.id === product.id);
       if (existing) {
-        const nextQty = Math.min(available, existing.quantity + qty);
-        return prev.map((c) => (c.product.id === product.id ? { ...c, product, quantity: nextQty } : c));
+        return prev.map((c) =>
+          c.product.id === product.id ? { ...c, product, quantity: existing.quantity + qty } : c
+        );
       }
-      return [...prev, { product, quantity: Math.min(available, qty) }];
+      return [...prev, { product, quantity: qty }];
     });
     showToast(`Added "${product.name}" to cart`);
   };
@@ -197,10 +194,9 @@ export default function CustomerShop() {
       prev
         .map((c) => {
           if (c.product.id !== productId) return c;
-          const maxQty = c.product.stockCount ?? 99;
           const next = c.quantity + delta;
           if (next <= 0) return null;
-          return { ...c, quantity: Math.min(maxQty, next) };
+          return { ...c, quantity: next };
         })
         .filter(Boolean) as CartEntry[]
     );
@@ -325,18 +321,16 @@ export default function CustomerShop() {
 
       {/* TOP NAVIGATION HEADER */}
       <header className="sticky top-0 z-30 bg-[#4B2E1E] text-[#F8F1E6] shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-[56px] sm:h-16 flex items-center justify-between gap-3">
           {/* Brand Logo */}
           <button
             type="button"
             onClick={() => setActiveTab('shop')}
-            className="flex items-center gap-3 text-left min-w-0"
+            className="flex items-center gap-2.5 text-left min-w-0"
           >
-            <div className="w-10 h-10 rounded-xl bg-[#F8F1E6] p-1 shrink-0 flex items-center justify-center">
-              <img src="/images/logo/logo.png" alt="TINTOZA" className="w-full h-full object-contain" />
-            </div>
+            <BrandLogo size="sm" />
             <div className="min-w-0">
-              <div className="text-base sm:text-lg font-bold text-[#F8F1E6] truncate">TINTOZA</div>
+              <div className="text-base sm:text-lg font-bold text-[#F8F1E6] truncate leading-tight">TINTOZA</div>
               <div className="text-xs text-[#D4AF7A] hidden sm:block">Handmade Art &amp; Decor</div>
             </div>
           </button>
@@ -392,7 +386,29 @@ export default function CustomerShop() {
               )}
             </button>
 
-            {isCustomer && user ? (
+            {isOwner ? (
+              <div className="flex items-center gap-2">
+                <a
+                  href="/owner"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#D4AF7A] text-[#4B2E1E] text-xs sm:text-sm font-bold hover:bg-[#E8CA9B]"
+                >
+                  <span>Owner Portal</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    logout();
+                    setActiveTab('shop');
+                    showToast('Signed out');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-red-700 text-[#F8F1E6] text-xs sm:text-sm font-semibold"
+                  title="Logout"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span className="hidden sm:inline">Logout</span>
+                </button>
+              </div>
+            ) : isCustomer && user ? (
               <div className="flex items-center gap-2">
                 <div className="hidden sm:block text-right text-xs">
                   <div className="font-bold text-[#F8F1E6]">{user.name}</div>
@@ -500,7 +516,8 @@ export default function CustomerShop() {
                   const imgs = product.images || [];
                   const activeIdx = Math.min(cardImageIndexes[product.id] || 0, Math.max(0, imgs.length - 1));
                   const activeImg = imgs[activeIdx];
-                  const availableCount = product.stockCount ?? 0;
+                  const availableCount = product.stockCount;
+                  const priceQty = product.priceQty || 1;
 
                   return (
                     <div
@@ -574,8 +591,12 @@ export default function CustomerShop() {
                           >
                             {product.name}
                           </h2>
-                          {product.description && (
-                            <p className="text-xs text-[#8C6F54] line-clamp-2">{product.description}</p>
+                          {product.description ? (
+                            <p className="text-xs text-[#4B2E1E]/85 bg-[#FAF6F0] px-2.5 py-2 rounded-lg border border-[#E6D5C1]/80 line-clamp-3">
+                              {product.description}
+                            </p>
+                          ) : (
+                            <p className="text-xs text-[#8C6F54]">Handmade piece from TINTOZA.</p>
                           )}
                           {product.dimensions && (
                             <div className="text-xs text-[#8C6F54]">Size: {product.dimensions}</div>
@@ -583,10 +604,15 @@ export default function CustomerShop() {
                         </div>
 
                         <div className="pt-3 border-t border-[#E6D5C1] space-y-2.5">
-                          <div className="flex items-center justify-between">
+                          <div className="flex items-center justify-between gap-2">
                             <div>
-                              <div className="text-lg font-bold text-[#4B2E1E] num-normal">
-                                {formatINR(product.price)}
+                              <div className="flex items-baseline gap-1">
+                                <span className="text-lg font-bold text-[#4B2E1E] num-normal">
+                                  {formatINR(product.price)}
+                                </span>
+                                <span className="text-xs font-semibold text-[#8C6F54] num-normal">
+                                  / {priceQty} Qty
+                                </span>
                               </div>
                               {product.originalPrice && product.originalPrice > product.price && (
                                 <div className="text-xs text-[#8C6F54] line-through num-normal">
@@ -595,13 +621,13 @@ export default function CustomerShop() {
                               )}
                             </div>
 
-                            {availableCount > 0 ? (
-                              <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-1 rounded-md border border-emerald-200 num-normal">
-                                {availableCount} in stock
+                            {availableCount !== undefined && availableCount > 0 ? (
+                              <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-1 rounded-md border border-emerald-200 num-normal shrink-0">
+                                Available: {availableCount}
                               </span>
                             ) : (
-                              <span className="text-xs font-semibold text-red-700 bg-red-50 px-2 py-1 rounded-md border border-red-200">
-                                Out of Stock
+                              <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-1 rounded-md border border-emerald-200 shrink-0">
+                                Available
                               </span>
                             )}
                           </div>
@@ -616,9 +642,8 @@ export default function CustomerShop() {
                             </button>
                             <button
                               type="button"
-                              disabled={availableCount <= 0}
                               onClick={() => addToCart(product, 1)}
-                              className="py-2 px-3 rounded-xl bg-[#4B2E1E] text-[#F8F1E6] text-xs font-semibold hover:bg-[#382216] disabled:opacity-40"
+                              className="py-2 px-3 rounded-xl bg-[#4B2E1E] text-[#F8F1E6] text-xs font-semibold hover:bg-[#382216]"
                             >
                               Add to Cart
                             </button>
@@ -1023,89 +1048,97 @@ export default function CustomerShop() {
               <div className="flex flex-col justify-between space-y-4">
                 <div className="space-y-3">
                   <div>
-                    <div className="text-2xl font-bold text-[#4B2E1E] num-normal">
-                      {formatINR(selectedProduct.price)}
+                    <div className="flex items-baseline gap-2 flex-wrap">
+                      <span className="text-2xl font-bold text-[#4B2E1E] num-normal">
+                        {formatINR(selectedProduct.price)}
+                      </span>
+                      <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-[#FAF6F0] border border-[#DEC49E] text-[#4B2E1E] num-normal">
+                        For {selectedProduct.priceQty || 1} Qty
+                      </span>
                     </div>
                     {selectedProduct.originalPrice && selectedProduct.originalPrice > selectedProduct.price && (
-                      <div className="text-sm text-[#8C6F54] line-through num-normal">
+                      <div className="text-sm text-[#8C6F54] line-through num-normal mt-0.5">
                         {formatINR(selectedProduct.originalPrice)}
                       </div>
                     )}
                   </div>
 
                   <div>
-                    {(selectedProduct.stockCount ?? 0) > 0 ? (
+                    {selectedProduct.stockCount !== undefined && selectedProduct.stockCount > 0 ? (
                       <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200 num-normal">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Available: {selectedProduct.stockCount}
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Available Qty: {selectedProduct.stockCount}
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 bg-red-50 px-2.5 py-1 rounded-md border border-red-200">
-                        Out of Stock
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Available to Order
                       </span>
                     )}
                   </div>
 
-                  <div className="p-3 rounded-xl bg-[#FAF6F0] border border-[#E6D5C1] text-xs space-y-1 text-[#4B2E1E]">
-                    {selectedProduct.dimensions && (
-                      <div>
-                        <span className="text-[#8C6F54]">Size: </span>
-                        <strong>{selectedProduct.dimensions}</strong>
-                      </div>
-                    )}
-                    {selectedProduct.medium && (
-                      <div>
-                        <span className="text-[#8C6F54]">Medium: </span>
-                        <strong>{selectedProduct.medium}</strong>
-                      </div>
-                    )}
-                  </div>
+                  {(selectedProduct.dimensions || selectedProduct.medium) && (
+                    <div className="p-3 rounded-xl bg-[#FAF6F0] border border-[#E6D5C1] text-xs space-y-1 text-[#4B2E1E]">
+                      {selectedProduct.dimensions && (
+                        <div>
+                          <span className="text-[#8C6F54]">Size: </span>
+                          <strong>{selectedProduct.dimensions}</strong>
+                        </div>
+                      )}
+                      {selectedProduct.medium && (
+                        <div>
+                          <span className="text-[#8C6F54]">Medium: </span>
+                          <strong>{selectedProduct.medium}</strong>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
-                  <div>
-                    <div className="text-xs font-semibold text-[#8C6F54] mb-1">Description</div>
-                    <p className="text-sm text-[#4B2E1E] whitespace-pre-wrap">
-                      {selectedProduct.description || 'Handmade product from TINTOZA.'}
+                  <div className="p-3.5 rounded-xl bg-[#FAF6F0] border border-[#DEC49E]">
+                    <div className="text-xs font-bold text-[#8C6F54] mb-1">Product Description</div>
+                    <p className="text-sm text-[#4B2E1E] whitespace-pre-wrap leading-relaxed">
+                      {selectedProduct.description || 'Handmade piece from TINTOZA.'}
                     </p>
                   </div>
                 </div>
 
-                {(selectedProduct.stockCount ?? 0) > 0 && (
-                  <div className="space-y-3 pt-3 border-t border-[#E6D5C1]">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-medium text-[#4B2E1E]">Quantity:</span>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setDetailQty((q) => Math.max(1, q - 1))}
-                          className="w-8 h-8 rounded-lg border border-[#DEC49E] bg-[#FAF6F0] flex items-center justify-center"
-                        >
-                          <Minus className="w-3.5 h-3.5" />
-                        </button>
-                        <span className="min-w-[28px] text-center font-bold num-normal">{detailQty}</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDetailQty((q) => Math.min(selectedProduct.stockCount ?? 1, q + 1))
-                          }
-                          className="w-8 h-8 rounded-lg border border-[#DEC49E] bg-[#FAF6F0] flex items-center justify-center"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                        </button>
+                <div className="space-y-3 pt-3 border-t border-[#E6D5C1]">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="text-sm font-medium text-[#4B2E1E]">Order Qty:</span>
+                      <div className="text-xs text-[#8C6F54] num-normal">
+                        {detailQty} × {formatINR(selectedProduct.price)} ({detailQty * (selectedProduct.priceQty || 1)} total pcs)
                       </div>
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        addToCart(selectedProduct, detailQty);
-                        setSelectedProduct(null);
-                        setIsCartOpen(true);
-                      }}
-                      className="w-full py-3 rounded-xl bg-[#4B2E1E] text-[#F8F1E6] text-sm font-semibold hover:bg-[#382216]"
-                    >
-                      Add to Cart — {formatINR(selectedProduct.price * detailQty)}
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setDetailQty((q) => Math.max(1, q - 1))}
+                        className="w-8 h-8 rounded-lg border border-[#DEC49E] bg-[#FAF6F0] flex items-center justify-center"
+                      >
+                        <Minus className="w-3.5 h-3.5" />
+                      </button>
+                      <span className="min-w-[28px] text-center font-bold num-normal">{detailQty}</span>
+                      <button
+                        type="button"
+                        onClick={() => setDetailQty((q) => q + 1)}
+                        className="w-8 h-8 rounded-lg border border-[#DEC49E] bg-[#FAF6F0] flex items-center justify-center"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
-                )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      addToCart(selectedProduct, detailQty);
+                      setSelectedProduct(null);
+                      setIsCartOpen(true);
+                    }}
+                    className="w-full py-3 rounded-xl bg-[#4B2E1E] text-[#F8F1E6] text-sm font-semibold hover:bg-[#382216]"
+                  >
+                    Add to Cart — {formatINR(selectedProduct.price * detailQty)}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -1158,7 +1191,7 @@ export default function CustomerShop() {
                     <div className="flex-1 min-w-0">
                       <div className="font-bold text-sm text-[#4B2E1E] truncate">{entry.product.name}</div>
                       <div className="text-xs text-[#8C6F54] num-normal">
-                        {formatINR(entry.product.price)} each
+                        {formatINR(entry.product.price)} / {entry.product.priceQty || 1} Qty
                       </div>
                       <div className="flex items-center gap-2 mt-2">
                         <button

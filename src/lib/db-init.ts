@@ -83,6 +83,7 @@ export async function ensureDatabaseTables() {
           category TEXT NOT NULL,
           category_label TEXT,
           price NUMERIC NOT NULL,
+          price_qty INTEGER DEFAULT 1,
           original_price NUMERIC,
           dimensions TEXT,
           medium TEXT,
@@ -90,7 +91,7 @@ export async function ensureDatabaseTables() {
           featured BOOLEAN DEFAULT FALSE,
           best_seller BOOLEAN DEFAULT FALSE,
           in_stock BOOLEAN DEFAULT TRUE,
-          stock_count INTEGER DEFAULT 0,
+          stock_count INTEGER,
           rating NUMERIC DEFAULT 5.0,
           reviews_count INTEGER DEFAULT 0,
           description TEXT,
@@ -102,7 +103,8 @@ export async function ensureDatabaseTables() {
         );
 
         ALTER TABLE public.products ADD COLUMN IF NOT EXISTS product_code TEXT DEFAULT '';
-        ALTER TABLE public.products ADD COLUMN IF NOT EXISTS stock_count INTEGER DEFAULT 0;
+        ALTER TABLE public.products ADD COLUMN IF NOT EXISTS price_qty INTEGER DEFAULT 1;
+        ALTER TABLE public.products ADD COLUMN IF NOT EXISTS stock_count INTEGER;
 
         -- 3. Orders Table
         CREATE TABLE IF NOT EXISTS public.orders (
