@@ -78,6 +78,7 @@ export async function ensureDatabaseTables() {
         -- 2. Products Table
         CREATE TABLE IF NOT EXISTS public.products (
           id TEXT PRIMARY KEY,
+          product_code TEXT DEFAULT '',
           name TEXT NOT NULL,
           category TEXT NOT NULL,
           category_label TEXT,
@@ -89,6 +90,7 @@ export async function ensureDatabaseTables() {
           featured BOOLEAN DEFAULT FALSE,
           best_seller BOOLEAN DEFAULT FALSE,
           in_stock BOOLEAN DEFAULT TRUE,
+          stock_count INTEGER DEFAULT 0,
           rating NUMERIC DEFAULT 5.0,
           reviews_count INTEGER DEFAULT 0,
           description TEXT,
@@ -98,6 +100,9 @@ export async function ensureDatabaseTables() {
           badge TEXT,
           created_at TIMESTAMPTZ DEFAULT NOW()
         );
+
+        ALTER TABLE public.products ADD COLUMN IF NOT EXISTS product_code TEXT DEFAULT '';
+        ALTER TABLE public.products ADD COLUMN IF NOT EXISTS stock_count INTEGER DEFAULT 0;
 
         -- 3. Orders Table
         CREATE TABLE IF NOT EXISTS public.orders (

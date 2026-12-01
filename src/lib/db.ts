@@ -2,8 +2,10 @@ import { supabaseAdmin as supabase } from './supabase';
 import { Product, Order, CustomOrderInquiry, Review, User, StudioExpense, ClientRecord, InventoryItem, InventoryLog, InventoryLogAction } from '@/types';
 
 function formatProductFromDb(row: any): Product {
+  const stockCount = Number(row.stock_count ?? row.stockCount) || 0;
   return {
     id: row.id,
+    productCode: row.product_code || row.productCode || '',
     name: row.name,
     category: row.category,
     categoryLabel: row.category_label || row.categoryLabel || (row.category === 'texture' ? 'Texture Art' : row.category === 'thread' ? 'Thread Art' : 'Canvas Art'),
@@ -14,7 +16,8 @@ function formatProductFromDb(row: any): Product {
     depth: row.depth || '',
     featured: Boolean(row.featured),
     bestSeller: Boolean(row.best_seller ?? row.bestSeller),
-    inStock: row.in_stock !== false,
+    inStock: stockCount > 0 ? true : row.in_stock !== false,
+    stockCount,
     rating: Number(row.rating) || 5.0,
     reviewsCount: Number(row.reviews_count ?? row.reviewsCount) || 0,
     description: row.description || '',
@@ -127,8 +130,10 @@ export const db = {
 
   addProduct: async (productData: Omit<Product, 'id'> & { id?: string }): Promise<Product> => {
     const newId = productData.id || `tintoza-custom-${Date.now()}`;
+    const stockCount = Math.max(0, Math.round(Number(productData.stockCount) || 0));
     const row = {
       id: newId,
+      product_code: productData.productCode || '',
       name: productData.name,
       category: productData.category,
       category_label: productData.categoryLabel,
@@ -139,7 +144,8 @@ export const db = {
       depth: productData.depth,
       featured: productData.featured || false,
       best_seller: productData.bestSeller || false,
-      in_stock: productData.inStock !== false,
+      in_stock: stockCount > 0,
+      stock_count: stockCount,
       rating: productData.rating || 5.0,
       reviews_count: productData.reviewsCount || 0,
       description: productData.description,
@@ -155,6 +161,7 @@ export const db = {
 
   updateProduct: async (id: string, updates: Partial<Product>): Promise<Product | null> => {
     const rowUpdates: any = {};
+    if (updates.productCode !== undefined) rowUpdates.product_code = updates.productCode;
     if (updates.name !== undefined) rowUpdates.name = updates.name;
     if (updates.category !== undefined) rowUpdates.category = updates.category;
     if (updates.categoryLabel !== undefined) rowUpdates.category_label = updates.categoryLabel;
@@ -165,7 +172,13 @@ export const db = {
     if (updates.depth !== undefined) rowUpdates.depth = updates.depth;
     if (updates.featured !== undefined) rowUpdates.featured = updates.featured;
     if (updates.bestSeller !== undefined) rowUpdates.best_seller = updates.bestSeller;
-    if (updates.inStock !== undefined) rowUpdates.in_stock = updates.inStock;
+    if (updates.stockCount !== undefined) {
+      const count = Math.max(0, Math.round(Number(updates.stockCount) || 0));
+      rowUpdates.stock_count = count;
+      rowUpdates.in_stock = count > 0;
+    } else if (updates.inStock !== undefined) {
+      rowUpdates.in_stock = updates.inStock;
+    }
     if (updates.description !== undefined) rowUpdates.description = updates.description;
     if (updates.details !== undefined) rowUpdates.details = updates.details;
     if (updates.images !== undefined) rowUpdates.images = updates.images;

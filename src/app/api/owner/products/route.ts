@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { ensureDatabaseTables } from '@/lib/db-init';
 
 function cleanImageUrls(images: unknown): string[] {
   if (!Array.isArray(images)) return [];
@@ -11,6 +12,7 @@ function cleanImageUrls(images: unknown): string[] {
 
 export async function GET() {
   try {
+    await ensureDatabaseTables();
     const products = await db.getProducts();
     return NextResponse.json({ success: true, count: products.length, products });
   } catch (error: any) {
@@ -20,8 +22,10 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    await ensureDatabaseTables();
     const body = await request.json();
     const {
+      productCode,
       name,
       category,
       categoryLabel,
@@ -30,6 +34,7 @@ export async function POST(request: NextRequest) {
       dimensions,
       medium,
       depth,
+      stockCount,
       images,
       description,
       details,
@@ -37,13 +42,15 @@ export async function POST(request: NextRequest) {
       colorPalette
     } = body;
 
-    if (!name || !price || !category) {
+    if (!name || price === undefined || price === '' || !category) {
       return NextResponse.json({ success: false, error: 'Product title, category and price are required' }, { status: 400 });
     }
 
     const sanitizedImages = cleanImageUrls(images);
+    const parsedStock = Math.max(0, Math.round(Number(stockCount) || 0));
 
     const newProduct = await db.addProduct({
+      productCode: typeof productCode === 'string' ? productCode.trim() : '',
       name,
       category,
       categoryLabel: categoryLabel || (category === 'texture' ? 'Texture Art' : category === 'thread' ? 'Thread Art' : 'Canvas Art'),
@@ -52,12 +59,13 @@ export async function POST(request: NextRequest) {
       dimensions: dimensions || '',
       medium: medium || '',
       depth: depth || '',
+      stockCount: parsedStock,
       images: sanitizedImages,
       description: description || '',
       details: Array.isArray(details) ? details : [],
       colorPalette: Array.isArray(colorPalette) ? colorPalette : [],
       badge: badge || undefined,
-      inStock: true,
+      inStock: parsedStock > 0,
       rating: 5.0,
       reviewsCount: 0,
       featured: false,
@@ -71,10 +79,15 @@ export async function POST(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   try {
+    await ensureDatabaseTables();
     const { id, ...updates } = await request.json();
     if (!id) return NextResponse.json({ success: false, error: 'Product ID required' }, { status: 400 });
     if (updates.images !== undefined) {
       updates.images = cleanImageUrls(updates.images);
+    }
+    if (updates.stockCount !== undefined) {
+      updates.stockCount = Math.max(0, Math.round(Number(updates.stockCount) || 0));
+      updates.inStock = updates.stockCount > 0;
     }
     const updated = await db.updateProduct(id, updates);
     return NextResponse.json({ success: true, product: updated });
@@ -85,6 +98,7 @@ export async function PUT(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
+    await ensureDatabaseTables();
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     if (!id) return NextResponse.json({ success: false, error: 'Product ID required' }, { status: 400 });

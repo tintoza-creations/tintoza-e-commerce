@@ -2,6 +2,7 @@ export type ProductCategory = 'texture' | 'thread' | 'canvas' | string;
 
 export interface Product {
   id: string;
+  productCode?: string;
   name: string;
   category: ProductCategory;
   categoryLabel: string;
@@ -13,6 +14,7 @@ export interface Product {
   featured?: boolean;
   bestSeller?: boolean;
   inStock: boolean;
+  stockCount: number;
   rating: number;
   reviewsCount: number;
   description: string;

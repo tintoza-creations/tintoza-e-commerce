@@ -326,73 +326,73 @@ export default function InventorySection({
 
   return (
     <div className="space-y-6">
-      {/* Top KPI Cards - Brown Theme + Normal Readable Text */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-xl border border-[#DEC49E] shadow-sm">
-          <div className="text-sm text-[#8C6F54] font-medium">Total Inventory Items</div>
-          <div className="text-2xl font-bold text-[#4B2E1E] mt-1 num-normal">{metrics.totalItems}</div>
-          <div className="text-xs text-[#8C6F54] mt-1">Items tracked in database</div>
+      {/* Top KPI Cards - 2x2 grid on mobile, 4 columns on desktop */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bg-white p-4 sm:p-5 rounded-xl border border-[#DEC49E] shadow-sm">
+          <div className="text-xs sm:text-sm text-[#8C6F54] font-medium">Inventory Items</div>
+          <div className="text-xl sm:text-2xl font-bold text-[#4B2E1E] mt-1 num-normal">{metrics.totalItems}</div>
+          <div className="text-[11px] sm:text-xs text-[#8C6F54] mt-0.5">Tracked in DB</div>
         </div>
 
-        <div className="bg-white p-5 rounded-xl border border-[#DEC49E] shadow-sm">
-          <div className="text-sm text-[#8C6F54] font-medium">Total Item Count</div>
-          <div className="text-2xl font-bold text-[#4B2E1E] mt-1 num-normal">{metrics.totalUnits}</div>
-          <div className="text-xs text-[#8C6F54] mt-1">Total units across all items</div>
+        <div className="bg-white p-4 sm:p-5 rounded-xl border border-[#DEC49E] shadow-sm">
+          <div className="text-xs sm:text-sm text-[#8C6F54] font-medium">Total Count</div>
+          <div className="text-xl sm:text-2xl font-bold text-[#4B2E1E] mt-1 num-normal">{metrics.totalUnits}</div>
+          <div className="text-[11px] sm:text-xs text-[#8C6F54] mt-0.5">All units in stock</div>
         </div>
 
-        <div className="bg-white p-5 rounded-xl border border-[#DEC49E] shadow-sm">
-          <div className="text-sm text-[#8C6F54] font-medium">Low / Out of Stock</div>
-          <div className="text-2xl font-bold text-amber-800 mt-1 num-normal">
+        <div className="bg-white p-4 sm:p-5 rounded-xl border border-[#DEC49E] shadow-sm">
+          <div className="text-xs sm:text-sm text-[#8C6F54] font-medium">Low / Out Stock</div>
+          <div className="text-xl sm:text-2xl font-bold text-amber-800 mt-1 num-normal">
             {metrics.lowStockCount + metrics.outOfStockCount}
           </div>
-          <div className="text-xs text-[#8C6F54] mt-1">
-            {metrics.lowStockCount} low stock, {metrics.outOfStockCount} out of stock
+          <div className="text-[11px] sm:text-xs text-[#8C6F54] mt-0.5">
+            {metrics.lowStockCount} low, {metrics.outOfStockCount} out
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-xl border border-[#DEC49E] shadow-sm">
-          <div className="text-sm text-[#8C6F54] font-medium">Total Stock Value</div>
-          <div className="text-2xl font-bold text-[#4B2E1E] mt-1 num-normal">
+        <div className="bg-white p-4 sm:p-5 rounded-xl border border-[#DEC49E] shadow-sm">
+          <div className="text-xs sm:text-sm text-[#8C6F54] font-medium">Stock Value</div>
+          <div className="text-xl sm:text-2xl font-bold text-[#4B2E1E] mt-1 num-normal">
             {formatINR(metrics.totalValue)}
           </div>
-          <div className="text-xs text-[#8C6F54] mt-1">Based on current counts and unit price</div>
+          <div className="text-[11px] sm:text-xs text-[#8C6F54] mt-0.5">Current valuation</div>
         </div>
       </div>
 
       {/* Main Inventory Panel */}
       <div className="bg-white rounded-xl border border-[#DEC49E] shadow-sm overflow-hidden">
         {/* Header Bar with View Switch & Add Item */}
-        <div className="p-5 border-b border-[#E6D5C1] flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
+        <div className="p-4 sm:p-5 border-b border-[#E6D5C1] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="grid grid-cols-2 sm:flex items-center gap-2">
             <button
               type="button"
               onClick={() => setViewMode('items')}
-              className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
+              className={`px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors text-center ${
                 viewMode === 'items'
                   ? 'bg-[#4B2E1E] text-[#F8F1E6]'
                   : 'bg-[#FAF6F0] text-[#4B2E1E] border border-[#DEC49E] hover:bg-[#E6D5C1]/60'
               }`}
             >
-              Inventory Details &amp; Count ({items.length})
+              Items ({items.length})
             </button>
             <button
               type="button"
               onClick={() => setViewMode('logs')}
-              className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors flex items-center gap-1.5 ${
+              className={`px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors flex items-center justify-center gap-1.5 ${
                 viewMode === 'logs'
                   ? 'bg-[#4B2E1E] text-[#F8F1E6]'
                   : 'bg-[#FAF6F0] text-[#4B2E1E] border border-[#DEC49E] hover:bg-[#E6D5C1]/60'
               }`}
             >
-              <History className="w-4 h-4" />
-              <span>Stock Movement History ({logs.length})</span>
+              <History className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <span>History ({logs.length})</span>
             </button>
           </div>
 
           <button
             type="button"
             onClick={() => openAddItemModal()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#4B2E1E] text-[#F8F1E6] text-sm font-semibold hover:bg-[#382216] transition-colors shadow-sm"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-lg bg-[#4B2E1E] text-[#F8F1E6] text-sm font-semibold hover:bg-[#382216] transition-colors shadow-sm"
           >
             <Plus className="w-4 h-4 text-[#D4AF7A]" />
             <span>Add Inventory Item</span>
@@ -469,7 +469,128 @@ export default function InventorySection({
                   )}
                 </div>
               ) : (
-                <table className="w-full text-left text-sm text-[#4B2E1E]">
+                <>
+                  {/* Mobile App Card List */}
+                  <div className="md:hidden divide-y divide-[#E6D5C1]">
+                    {filteredItems.map((item) => {
+                      const isOut = item.quantity <= 0;
+                      const isLow = item.quantity > 0 && item.quantity <= item.minStock;
+                      const totalVal = (item.quantity || 0) * (item.unitPrice || 0);
+
+                      return (
+                        <div key={item.id} className="p-4 space-y-3 bg-white">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="font-bold text-base text-[#4B2E1E]">{item.name}</div>
+                              <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                <span className="px-2 py-0.5 rounded bg-[#FAF6F0] text-[#4B2E1E] border border-[#DEC49E] text-xs font-medium">
+                                  {item.category}
+                                </span>
+                                {item.sku && (
+                                  <span className="text-xs text-[#8C6F54]">SKU: {item.sku}</span>
+                                )}
+                              </div>
+                            </div>
+                            {isOut ? (
+                              <span className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold bg-red-50 text-red-700 border border-red-200">
+                                Out
+                              </span>
+                            ) : isLow ? (
+                              <span className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                                Low
+                              </span>
+                            ) : (
+                              <span className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                In Stock
+                              </span>
+                            )}
+                          </div>
+
+                          {(item.supplier || item.location || item.details) && (
+                            <div className="text-xs text-[#8C6F54] space-y-0.5">
+                              {(item.supplier || item.location) && (
+                                <div>
+                                  {item.supplier ? `Supplier: ${item.supplier}` : ''}
+                                  {item.supplier && item.location ? ' • ' : ''}
+                                  {item.location ? `Loc: ${item.location}` : ''}
+                                </div>
+                              )}
+                              {item.details && <div className="text-[#4B2E1E]/80">{item.details}</div>}
+                            </div>
+                          )}
+
+                          {/* Touch-friendly Count Stepper + Value */}
+                          <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#FAF6F0] border border-[#E6D5C1]">
+                            <div>
+                              <div className="text-xs text-[#8C6F54]">Unit: {formatINR(item.unitPrice)}</div>
+                              <div className="text-sm font-bold text-[#4B2E1E] num-normal">
+                                Value: {formatINR(totalVal)}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => handleQuickCountStep(item, -1)}
+                                disabled={item.quantity <= 0}
+                                className="w-9 h-9 rounded-lg border border-[#DEC49E] bg-white active:bg-[#E6D5C1] flex items-center justify-center text-[#4B2E1E] disabled:opacity-40"
+                              >
+                                <Minus className="w-4 h-4" />
+                              </button>
+                              <div className="min-w-[54px] text-center font-bold text-base text-[#4B2E1E] num-normal">
+                                {item.quantity} <span className="text-xs font-normal text-[#8C6F54]">{item.unit}</span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleQuickCountStep(item, 1)}
+                                className="w-9 h-9 rounded-lg border border-[#DEC49E] bg-white active:bg-[#E6D5C1] flex items-center justify-center text-[#4B2E1E]"
+                              >
+                                <Plus className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => openAdjustModal(item, 'in')}
+                              className="flex-1 py-2 px-3 rounded-lg bg-[#4B2E1E] text-[#F8F1E6] text-xs font-semibold flex items-center justify-center gap-1.5"
+                            >
+                              <ArrowUpDown className="w-3.5 h-3.5 text-[#D4AF7A]" />
+                              <span>Stock In / Out</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setViewingItem(item)}
+                              className="p-2 rounded-lg border border-[#DEC49E] bg-[#FAF6F0] text-[#4B2E1E]"
+                              title="View"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditItemModal(item)}
+                              className="p-2 rounded-lg border border-[#DEC49E] bg-[#FAF6F0] text-[#4B2E1E]"
+                              title="Edit"
+                            >
+                              <Edit2 className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteItem(item)}
+                              className="p-2 rounded-lg border border-red-200 bg-red-50 text-red-600"
+                              title="Delete"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Desktop Table */}
+                  <table className="hidden md:table w-full text-left text-sm text-[#4B2E1E]">
                   <thead className="bg-[#FAF6F0] text-xs font-semibold text-[#8C6F54] border-b border-[#E6D5C1]">
                     <tr>
                       <th className="p-4">Item Details</th>
@@ -608,7 +729,8 @@ export default function InventorySection({
                       );
                     })}
                   </tbody>
-                </table>
+                  </table>
+                </>
               )}
             </div>
           </>
@@ -619,7 +741,44 @@ export default function InventorySection({
                 No stock count changes recorded yet. Add an item or update item counts to see movement history.
               </div>
             ) : (
-              <table className="w-full text-left text-sm text-[#4B2E1E]">
+              <>
+                {/* Mobile History Cards */}
+                <div className="md:hidden divide-y divide-[#E6D5C1]">
+                  {logs.map((log) => (
+                    <div key={log.id} className="p-4 space-y-1.5 bg-white">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="font-semibold text-sm text-[#4B2E1E]">{log.itemName}</div>
+                        <span
+                          className={`px-2 py-0.5 rounded text-xs font-semibold ${
+                            log.action === 'Stock Out'
+                              ? 'bg-red-50 text-red-700 border border-red-200'
+                              : log.action === 'Set Count'
+                              ? 'bg-[#F2EAE0] text-[#4B2E1E] border border-[#DEC49E]'
+                              : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          }`}
+                        >
+                          {log.action}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-xs num-normal">
+                        <span className={log.quantityChange >= 0 ? 'font-bold text-emerald-700' : 'font-bold text-red-700'}>
+                          {log.quantityChange > 0 ? `+${log.quantityChange}` : log.quantityChange} {log.unit}
+                        </span>
+                        <span className="text-[#4B2E1E]">
+                          {log.previousQty} → <strong>{log.newQty}</strong> {log.unit}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] text-[#8C6F54]">
+                        <span>{new Date(log.createdAt).toLocaleString('en-IN')}</span>
+                        {log.costAmount > 0 && <span className="font-semibold text-[#4B2E1E]">{formatINR(log.costAmount)}</span>}
+                      </div>
+                      {log.notes && <div className="text-xs text-[#8C6F54]">{log.notes}</div>}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop History Table */}
+                <table className="hidden md:table w-full text-left text-sm text-[#4B2E1E]">
                 <thead className="bg-[#FAF6F0] text-xs font-semibold text-[#8C6F54] border-b border-[#E6D5C1]">
                   <tr>
                     <th className="p-4">Date &amp; Time</th>
@@ -667,6 +826,7 @@ export default function InventorySection({
                   ))}
                 </tbody>
               </table>
+              </>
             )}
           </div>
         )}
@@ -674,8 +834,8 @@ export default function InventorySection({
 
       {/* MODAL: ADD / EDIT INVENTORY ITEM */}
       {isItemModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-xl bg-white rounded-2xl p-6 shadow-xl border border-[#DEC49E] my-8">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto">
+          <div className="w-full max-w-xl bg-white rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 shadow-xl border border-[#DEC49E] max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-4 border-b border-[#E6D5C1] mb-5">
               <h3 className="text-lg font-bold text-[#4B2E1E]">
                 {editingItem ? 'Edit Inventory Item Details' : 'Add New Inventory Item'}
@@ -885,8 +1045,8 @@ export default function InventorySection({
 
       {/* MODAL: MANAGE ITEM COUNT (STOCK IN / STOCK OUT / SET COUNT) */}
       {adjustingItem && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white rounded-2xl p-6 shadow-xl border border-[#DEC49E]">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full max-w-md bg-white rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 shadow-xl border border-[#DEC49E] max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-4 border-b border-[#E6D5C1] mb-4">
               <div>
                 <h3 className="text-lg font-bold text-[#4B2E1E]">Manage Item Count</h3>
@@ -1048,8 +1208,8 @@ export default function InventorySection({
 
       {/* MODAL: VIEW INVENTORY ITEM DETAIL & ITEM MOVEMENT LOGS */}
       {viewingItem && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-2xl bg-white rounded-2xl p-6 shadow-xl border border-[#DEC49E] my-8">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto">
+          <div className="w-full max-w-2xl bg-white rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 shadow-xl border border-[#DEC49E] max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-4 border-b border-[#E6D5C1] mb-5">
               <div>
                 <h3 className="text-lg font-bold text-[#4B2E1E]">{viewingItem.name}</h3>

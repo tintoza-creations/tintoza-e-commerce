@@ -1,0 +1,24 @@
+{
+  "name": "TINTOZA Owner Studio",
+  "short_name": "TINTOZA",
+  "description": "Owner Management Portal for Inventory, Products, Orders, Expenses, and Revenue.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F8F1E6",
+  "theme_color": "#4B2E1E",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/images/logo/logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/images/logo/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
