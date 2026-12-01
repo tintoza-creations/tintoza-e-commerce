@@ -1,6 +1,5 @@
 import { Pool } from 'pg';
 import { ENV } from '../../env/env.prod';
-import { INITIAL_PRODUCTS, INITIAL_REVIEWS } from '@/data/products';
 
 let initPromise: Promise<{
   success: boolean;
@@ -18,7 +17,9 @@ const REQUIRED_TABLES = [
   'reviews',
   'expenses',
   'clients',
-  'users'
+  'users',
+  'inventory_items',
+  'inventory_logs'
 ];
 
 function getCleanConnectionString(url: string): string {
@@ -185,13 +186,45 @@ export async function ensureDatabaseTables() {
           created_at TIMESTAMPTZ DEFAULT NOW()
         );
 
+        -- 9. Inventory Items Table
+        CREATE TABLE IF NOT EXISTS public.inventory_items (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          category TEXT NOT NULL,
+          sku TEXT,
+          unit TEXT DEFAULT 'pcs',
+          quantity INTEGER DEFAULT 0,
+          min_stock INTEGER DEFAULT 5,
+          unit_price NUMERIC DEFAULT 0,
+          supplier TEXT,
+          location TEXT,
+          details TEXT,
+          updated_at TIMESTAMPTZ DEFAULT NOW(),
+          created_at TIMESTAMPTZ DEFAULT NOW()
+        );
+
+        -- 10. Inventory Logs Table (Item Count Management Flow)
+        CREATE TABLE IF NOT EXISTS public.inventory_logs (
+          id TEXT PRIMARY KEY,
+          item_id TEXT NOT NULL,
+          item_name TEXT NOT NULL,
+          action TEXT NOT NULL,
+          quantity_change INTEGER NOT NULL,
+          previous_qty INTEGER NOT NULL,
+          new_qty INTEGER NOT NULL,
+          unit TEXT DEFAULT 'pcs',
+          cost_amount NUMERIC DEFAULT 0,
+          notes TEXT,
+          created_at TIMESTAMPTZ DEFAULT NOW()
+        );
+
         -- Grant API privileges for Supabase
         GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
         GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated, service_role;
         GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated, service_role;
         GRANT ALL ON ALL ROUTINES IN SCHEMA public TO anon, authenticated, service_role;
 
-        -- Row Level Security policies (enable public read & insert/update for store operation)
+        -- Row Level Security policies
         ALTER TABLE public.todos ENABLE ROW LEVEL SECURITY;
         DROP POLICY IF EXISTS "Allow all on todos" ON public.todos;
         CREATE POLICY "Allow all on todos" ON public.todos FOR ALL USING (true) WITH CHECK (true);
@@ -223,53 +256,17 @@ export async function ensureDatabaseTables() {
         ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
         DROP POLICY IF EXISTS "Allow all on users" ON public.users;
         CREATE POLICY "Allow all on users" ON public.users FOR ALL USING (true) WITH CHECK (true);
+
+        ALTER TABLE public.inventory_items ENABLE ROW LEVEL SECURITY;
+        DROP POLICY IF EXISTS "Allow all on inventory_items" ON public.inventory_items;
+        CREATE POLICY "Allow all on inventory_items" ON public.inventory_items FOR ALL USING (true) WITH CHECK (true);
+
+        ALTER TABLE public.inventory_logs ENABLE ROW LEVEL SECURITY;
+        DROP POLICY IF EXISTS "Allow all on inventory_logs" ON public.inventory_logs;
+        CREATE POLICY "Allow all on inventory_logs" ON public.inventory_logs FOR ALL USING (true) WITH CHECK (true);
       `);
 
-      // 3. Seed initial products if products table is currently empty
-      const prodCheck = await pool.query('SELECT count(*) FROM public.products;');
-      if (parseInt(prodCheck.rows[0].count, 10) === 0) {
-        for (const p of INITIAL_PRODUCTS) {
-          await pool.query(
-            `INSERT INTO public.products (
-              id, name, category, category_label, price, original_price, dimensions, medium, depth,
-              featured, best_seller, in_stock, rating, reviews_count, description, details, images, color_palette, badge
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
-            ON CONFLICT (id) DO NOTHING;`,
-            [
-              p.id,
-              p.name,
-              p.category,
-              p.categoryLabel,
-              p.price,
-              p.originalPrice || null,
-              p.dimensions,
-              p.medium,
-              p.depth,
-              p.featured || false,
-              p.bestSeller || false,
-              p.inStock !== false,
-              p.rating || 5.0,
-              p.reviewsCount || 0,
-              p.description,
-              JSON.stringify(p.details || []),
-              JSON.stringify(p.images || []),
-              JSON.stringify(p.colorPalette || []),
-              p.badge || null
-            ]
-          );
-        }
-      }
-
-      // 4. Seed sample todos if empty
-      const todoCheck = await pool.query('SELECT count(*) FROM public.todos;');
-      if (parseInt(todoCheck.rows[0].count, 10) === 0) {
-        await pool.query(
-          `INSERT INTO public.todos (title, is_complete) VALUES ($1, $2);`,
-          ['Tintoza Atelier connected to Supabase & Vercel successfully', true]
-        );
-      }
-
-      // 5. Final check of all tables
+      // 3. Final check of all tables
       const finalRes = await pool.query<{ table_name: string }>(
         "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name;"
       );

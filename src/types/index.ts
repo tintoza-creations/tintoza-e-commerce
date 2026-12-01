@@ -129,3 +129,35 @@ export interface ClientRecord {
   lastOrderDate: string;
   status: 'Active' | 'VIP Collector' | 'Inquiry';
 }
+
+export interface InventoryItem {
+  id: string;
+  name: string;
+  category: string;
+  sku?: string;
+  unit: string;
+  quantity: number;
+  minStock: number;
+  unitPrice: number;
+  supplier?: string;
+  location?: string;
+  details?: string;
+  updatedAt: string;
+  createdAt: string;
+}
+
+export type InventoryLogAction = 'Stock In' | 'Stock Out' | 'Set Count' | 'Initial Stock';
+
+export interface InventoryLog {
+  id: string;
+  itemId: string;
+  itemName: string;
+  action: InventoryLogAction;
+  quantityChange: number;
+  previousQty: number;
+  newQty: number;
+  unit: string;
+  costAmount: number;
+  notes?: string;
+  createdAt: string;
+}

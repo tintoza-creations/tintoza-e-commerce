@@ -1,5 +1,5 @@
 import { supabaseAdmin as supabase } from './supabase';
-import { Product, Order, CustomOrderInquiry, Review, User, StudioExpense, ClientRecord } from '@/types';
+import { Product, Order, CustomOrderInquiry, Review, User, StudioExpense, ClientRecord, InventoryItem, InventoryLog, InventoryLogAction } from '@/types';
 
 function formatProductFromDb(row: any): Product {
   return {
@@ -436,5 +436,268 @@ export const db = {
       avatar: data.avatar || undefined,
       addresses: typeof data.addresses === 'string' ? JSON.parse(data.addresses) : (data.addresses || [])
     };
+  },
+
+  // Inventory Items & Item Count Management
+  getInventoryItems: async (): Promise<InventoryItem[]> => {
+    const { data, error } = await supabase
+      .from('inventory_items')
+      .select('*')
+      .order('updated_at', { ascending: false });
+    if (error || !data) return [];
+    return data.map((row: any) => ({
+      id: row.id,
+      name: row.name,
+      category: row.category || '',
+      sku: row.sku || '',
+      unit: row.unit || 'pcs',
+      quantity: Number(row.quantity) || 0,
+      minStock: Number(row.min_stock ?? row.minStock) || 0,
+      unitPrice: Number(row.unit_price ?? row.unitPrice) || 0,
+      supplier: row.supplier || '',
+      location: row.location || '',
+      details: row.details || '',
+      updatedAt: row.updated_at || row.created_at || new Date().toISOString(),
+      createdAt: row.created_at || new Date().toISOString()
+    }));
+  },
+
+  getInventoryLogs: async (itemId?: string): Promise<InventoryLog[]> => {
+    let query = supabase
+      .from('inventory_logs')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (itemId) {
+      query = query.eq('item_id', itemId);
+    }
+    const { data, error } = await query;
+    if (error || !data) return [];
+    return data.map((row: any) => ({
+      id: row.id,
+      itemId: row.item_id,
+      itemName: row.item_name,
+      action: (row.action || 'Stock In') as InventoryLogAction,
+      quantityChange: Number(row.quantity_change) || 0,
+      previousQty: Number(row.previous_qty) || 0,
+      newQty: Number(row.new_qty) || 0,
+      unit: row.unit || 'pcs',
+      costAmount: Number(row.cost_amount) || 0,
+      notes: row.notes || '',
+      createdAt: row.created_at || new Date().toISOString()
+    }));
+  },
+
+  addInventoryItem: async (itemData: {
+    name: string;
+    category: string;
+    sku?: string;
+    unit?: string;
+    quantity: number;
+    minStock?: number;
+    unitPrice?: number;
+    supplier?: string;
+    location?: string;
+    details?: string;
+  }): Promise<InventoryItem> => {
+    const newId = `inv-${Date.now()}`;
+    const qty = Math.max(0, Math.round(Number(itemData.quantity) || 0));
+    const unit = itemData.unit || 'pcs';
+    const unitPrice = Number(itemData.unitPrice) || 0;
+    const now = new Date().toISOString();
+
+    const row = {
+      id: newId,
+      name: itemData.name.trim(),
+      category: itemData.category,
+      sku: itemData.sku || '',
+      unit,
+      quantity: qty,
+      min_stock: Math.max(0, Math.round(Number(itemData.minStock) || 5)),
+      unit_price: unitPrice,
+      supplier: itemData.supplier || '',
+      location: itemData.location || '',
+      details: itemData.details || '',
+      updated_at: now,
+      created_at: now
+    };
+
+    const { data, error } = await supabase.from('inventory_items').insert([row]).select().single();
+    if (error) throw new Error(error.message);
+
+    if (qty > 0) {
+      await supabase.from('inventory_logs').insert([{
+        id: `invlog-${Date.now()}`,
+        item_id: newId,
+        item_name: row.name,
+        action: 'Initial Stock',
+        quantity_change: qty,
+        previous_qty: 0,
+        new_qty: qty,
+        unit,
+        cost_amount: qty * unitPrice,
+        notes: itemData.details || 'Initial inventory entry'
+      }]);
+    }
+
+    return {
+      id: data.id,
+      name: data.name,
+      category: data.category,
+      sku: data.sku || '',
+      unit: data.unit || 'pcs',
+      quantity: Number(data.quantity) || 0,
+      minStock: Number(data.min_stock) || 0,
+      unitPrice: Number(data.unit_price) || 0,
+      supplier: data.supplier || '',
+      location: data.location || '',
+      details: data.details || '',
+      updatedAt: data.updated_at || now,
+      createdAt: data.created_at || now
+    };
+  },
+
+  updateInventoryItemDetails: async (
+    id: string,
+    updates: Partial<{
+      name: string;
+      category: string;
+      sku: string;
+      unit: string;
+      minStock: number;
+      unitPrice: number;
+      supplier: string;
+      location: string;
+      details: string;
+    }>
+  ): Promise<InventoryItem | null> => {
+    const rowUpdates: any = { updated_at: new Date().toISOString() };
+    if (updates.name !== undefined) rowUpdates.name = updates.name;
+    if (updates.category !== undefined) rowUpdates.category = updates.category;
+    if (updates.sku !== undefined) rowUpdates.sku = updates.sku;
+    if (updates.unit !== undefined) rowUpdates.unit = updates.unit;
+    if (updates.minStock !== undefined) rowUpdates.min_stock = Math.max(0, Math.round(Number(updates.minStock)));
+    if (updates.unitPrice !== undefined) rowUpdates.unit_price = Number(updates.unitPrice) || 0;
+    if (updates.supplier !== undefined) rowUpdates.supplier = updates.supplier;
+    if (updates.location !== undefined) rowUpdates.location = updates.location;
+    if (updates.details !== undefined) rowUpdates.details = updates.details;
+
+    const { data, error } = await supabase
+      .from('inventory_items')
+      .update(rowUpdates)
+      .eq('id', id)
+      .select()
+      .single();
+    if (error || !data) return null;
+
+    return {
+      id: data.id,
+      name: data.name,
+      category: data.category,
+      sku: data.sku || '',
+      unit: data.unit || 'pcs',
+      quantity: Number(data.quantity) || 0,
+      minStock: Number(data.min_stock) || 0,
+      unitPrice: Number(data.unit_price) || 0,
+      supplier: data.supplier || '',
+      location: data.location || '',
+      details: data.details || '',
+      updatedAt: data.updated_at,
+      createdAt: data.created_at
+    };
+  },
+
+  adjustInventoryCount: async (params: {
+    id: string;
+    mode: 'in' | 'out' | 'set';
+    amount: number;
+    costAmount?: number;
+    notes?: string;
+  }): Promise<{ item: InventoryItem; log: InventoryLog } | null> => {
+    const { data: current, error: fetchErr } = await supabase
+      .from('inventory_items')
+      .select('*')
+      .eq('id', params.id)
+      .single();
+
+    if (fetchErr || !current) return null;
+
+    const prevQty = Number(current.quantity) || 0;
+    const amt = Math.max(0, Math.round(Number(params.amount) || 0));
+    let newQty = prevQty;
+    let action: InventoryLogAction = 'Stock In';
+
+    if (params.mode === 'in') {
+      newQty = prevQty + amt;
+      action = 'Stock In';
+    } else if (params.mode === 'out') {
+      newQty = Math.max(0, prevQty - amt);
+      action = 'Stock Out';
+    } else {
+      newQty = amt;
+      action = 'Set Count';
+    }
+
+    const quantityChange = newQty - prevQty;
+    const now = new Date().toISOString();
+
+    const { data: updated, error: updErr } = await supabase
+      .from('inventory_items')
+      .update({ quantity: newQty, updated_at: now })
+      .eq('id', params.id)
+      .select()
+      .single();
+
+    if (updErr || !updated) return null;
+
+    const logRow = {
+      id: `invlog-${Date.now()}`,
+      item_id: updated.id,
+      item_name: updated.name,
+      action,
+      quantity_change: quantityChange,
+      previous_qty: prevQty,
+      new_qty: newQty,
+      unit: updated.unit || 'pcs',
+      cost_amount: Number(params.costAmount) || 0,
+      notes: params.notes || ''
+    };
+
+    const { data: logData } = await supabase.from('inventory_logs').insert([logRow]).select().single();
+
+    return {
+      item: {
+        id: updated.id,
+        name: updated.name,
+        category: updated.category,
+        sku: updated.sku || '',
+        unit: updated.unit || 'pcs',
+        quantity: Number(updated.quantity) || 0,
+        minStock: Number(updated.min_stock) || 0,
+        unitPrice: Number(updated.unit_price) || 0,
+        supplier: updated.supplier || '',
+        location: updated.location || '',
+        details: updated.details || '',
+        updatedAt: updated.updated_at,
+        createdAt: updated.created_at
+      },
+      log: {
+        id: logData?.id || logRow.id,
+        itemId: logRow.item_id,
+        itemName: logRow.item_name,
+        action,
+        quantityChange,
+        previousQty: prevQty,
+        newQty,
+        unit: logRow.unit,
+        costAmount: logRow.cost_amount,
+        notes: logRow.notes,
+        createdAt: logData?.created_at || now
+      }
+    };
+  },
+
+  deleteInventoryItem: async (id: string): Promise<boolean> => {
+    const { error } = await supabase.from('inventory_items').delete().eq('id', id);
+    return !error;
   }
 };
