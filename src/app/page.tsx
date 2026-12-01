@@ -17,7 +17,7 @@ export default function HomePage() {
 
   if (!authChecked || isOwner) {
     return (
-      <div className="min-h-screen bg-slate-100 flex items-center justify-center p-6 text-sm text-slate-600 font-sans">
+      <div className="min-h-screen bg-[#F8F1E6] flex items-center justify-center p-6 text-sm text-[#4B2E1E] font-sans">
         Loading Owner Portal...
       </div>
     );

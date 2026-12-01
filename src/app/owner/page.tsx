@@ -14,7 +14,7 @@ import {
   InventoryLog
 } from '@/types';
 import { ExpenseCategory } from '@/enums/category.enum';
-import { formatINR } from '@/lib/utils';
+import { formatINR, getPreviewImageUrl } from '@/lib/utils';
 import {
   Package,
   ShoppingBag,
@@ -24,7 +24,6 @@ import {
   Plus,
   Trash2,
   CheckCircle2,
-  Truck,
   Search,
   Phone,
   Mail,
@@ -35,7 +34,11 @@ import {
   Boxes,
   PackageCheck,
   Check,
-  ClipboardList
+  ClipboardList,
+  Eye,
+  Edit2,
+  ExternalLink,
+  Image as ImageIcon
 } from 'lucide-react';
 
 type OwnerTab = 'inventory' | 'expenses' | 'revenue' | 'orders' | 'products' | 'clients' | 'inquiries';
@@ -43,10 +46,9 @@ type OwnerTab = 'inventory' | 'expenses' | 'revenue' | 'orders' | 'products' | '
 export default function OwnerPortalPage() {
   const { user, authChecked, isOwner, logout } = useAuth();
 
-  // Default to Inventory & Item Count under Account & Finance
   const [activeTab, setActiveTab] = useState<OwnerTab>('inventory');
 
-  // Data states (100% from Supabase)
+  // Data states (Supabase-backed)
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
   const [inventoryLogs, setInventoryLogs] = useState<InventoryLog[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -71,8 +73,10 @@ export default function OwnerPortalPage() {
   const [loading, setLoading] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
 
-  // Add Product modal states
+  // Add / Edit Product modal states
   const [isAddProductOpen, setIsAddProductOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [viewingProduct, setViewingProduct] = useState<Product | null>(null);
   const [newProductName, setNewProductName] = useState('');
   const [newProductCategory, setNewProductCategory] = useState<string>('texture');
   const [customCategoryText, setCustomCategoryText] = useState('');
@@ -80,8 +84,8 @@ export default function OwnerPortalPage() {
   const [newProductOriginalPrice, setNewProductOriginalPrice] = useState('');
   const [newProductDimensions, setNewProductDimensions] = useState('24" x 36" (60 x 90 cm)');
   const [newProductMedium, setNewProductMedium] = useState('Plaster & Acrylic on Canvas');
-  const [newProductImageUrl, setNewProductImageUrl] = useState('');
   const [newProductDesc, setNewProductDesc] = useState('');
+  const [newProductImages, setNewProductImages] = useState<string[]>(['']);
   const [productSearch, setProductSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
 
@@ -96,7 +100,7 @@ export default function OwnerPortalPage() {
   const [expenseDate, setExpenseDate] = useState(new Date().toISOString().split('T')[0]);
   const [expenseNotes, setExpenseNotes] = useState('');
 
-  // Add Order modal states (so owner can directly record client orders too)
+  // Add Order modal states
   const [isAddOrderOpen, setIsAddOrderOpen] = useState(false);
   const [orderCustomerName, setOrderCustomerName] = useState('');
   const [orderCustomerPhone, setOrderCustomerPhone] = useState('');
@@ -108,19 +112,17 @@ export default function OwnerPortalPage() {
   const [orderTotalAmount, setOrderTotalAmount] = useState('');
   const [orderStageFilter, setOrderStageFilter] = useState<'all' | 'Order Placed' | 'Need to Order' | 'Delivered'>('all');
 
-  // Delivery confirmation modal for orders (logs delivery expense only when Delivered)
+  // Delivery confirmation modal
   const [deliveringOrder, setDeliveringOrder] = useState<Order | null>(null);
   const [deliveryCost, setDeliveryCost] = useState<string>('250');
   const [deliveryVendorNotes, setDeliveryVendorNotes] = useState<string>('');
 
-  // Dynamic categories: Predefined enum + existing DB categories + custom categories
   const availableExpenseCategories = useMemo(() => {
     const enumCats = Object.values(ExpenseCategory) as string[];
     const dbCats = expenses.map(e => e.category).filter(Boolean);
     return Array.from(new Set([...enumCats, ...dbCats, ...customCategories]));
   }, [expenses, customCategories]);
 
-  // Fetch all owner management data
   const fetchAllData = async () => {
     setLoading(true);
     try {
@@ -170,7 +172,54 @@ export default function OwnerPortalPage() {
     setTimeout(() => setActionMessage(null), 4000);
   };
 
-  // Add Product handler
+  const openAddProductModal = () => {
+    setEditingProduct(null);
+    setNewProductName('');
+    setNewProductCategory('texture');
+    setCustomCategoryText('');
+    setNewProductPrice('');
+    setNewProductOriginalPrice('');
+    setNewProductDimensions('24" x 36" (60 x 90 cm)');
+    setNewProductMedium('Plaster & Acrylic on Canvas');
+    setNewProductDesc('');
+    setNewProductImages(['']);
+    setIsAddProductOpen(true);
+  };
+
+  const openEditProductModal = (product: Product) => {
+    setEditingProduct(product);
+    setNewProductName(product.name);
+    const isStandard = ['texture', 'thread', 'canvas'].includes(product.category);
+    setNewProductCategory(isStandard ? product.category : 'custom');
+    setCustomCategoryText(isStandard ? '' : product.categoryLabel || product.category);
+    setNewProductPrice(String(product.price));
+    setNewProductOriginalPrice(product.originalPrice ? String(product.originalPrice) : '');
+    setNewProductDimensions(product.dimensions || '');
+    setNewProductMedium(product.medium || '');
+    setNewProductDesc(product.description || '');
+    setNewProductImages(
+      product.images && product.images.length > 0 ? product.images.slice(0, 5) : ['']
+    );
+    setIsAddProductOpen(true);
+  };
+
+  const handleProductImageChange = (index: number, value: string) => {
+    setNewProductImages(prev => prev.map((img, i) => (i === index ? value : img)));
+  };
+
+  const handleAddProductImageSlot = () => {
+    if (newProductImages.length >= 5) return;
+    setNewProductImages(prev => [...prev, '']);
+  };
+
+  const handleRemoveProductImageSlot = (index: number) => {
+    if (newProductImages.length === 1) {
+      setNewProductImages(['']);
+      return;
+    }
+    setNewProductImages(prev => prev.filter((_, i) => i !== index));
+  };
+
   const handleAddProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newProductName || !newProductPrice) {
@@ -188,38 +237,68 @@ export default function OwnerPortalPage() {
         ? 'Canvas Art'
         : customCategoryText || 'Custom Category';
 
-    try {
-      const res = await fetch('/api/owner/products', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: newProductName,
-          category: catKey,
-          categoryLabel: catLabel,
-          price: Number(newProductPrice),
-          originalPrice: newProductOriginalPrice ? Number(newProductOriginalPrice) : undefined,
-          dimensions: newProductDimensions,
-          medium: newProductMedium,
-          images: newProductImageUrl ? [newProductImageUrl] : [],
-          description: newProductDesc || `${catLabel} item`
-        })
-      });
+    const cleanedImages = newProductImages.map(u => u.trim()).filter(Boolean).slice(0, 5);
 
-      const data = await res.json();
-      if (data.success) {
-        showNotification(`Added item "${newProductName}"`);
-        setIsAddProductOpen(false);
-        setNewProductName('');
-        setNewProductPrice('');
-        setNewProductOriginalPrice('');
-        setNewProductImageUrl('');
-        setNewProductDesc('');
-        fetchAllData();
+    try {
+      if (editingProduct) {
+        const res = await fetch('/api/owner/products', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: editingProduct.id,
+            name: newProductName,
+            category: catKey,
+            categoryLabel: catLabel,
+            price: Number(newProductPrice),
+            originalPrice: newProductOriginalPrice ? Number(newProductOriginalPrice) : undefined,
+            dimensions: newProductDimensions,
+            medium: newProductMedium,
+            images: cleanedImages,
+            description: newProductDesc.trim()
+          })
+        });
+        const data = await res.json();
+        if (data.success) {
+          showNotification(`Updated product "${newProductName}"`);
+          setIsAddProductOpen(false);
+          setEditingProduct(null);
+          fetchAllData();
+        } else {
+          alert(data.error || 'Failed to update product');
+        }
       } else {
-        alert(data.error || 'Failed to add item');
+        const res = await fetch('/api/owner/products', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: newProductName,
+            category: catKey,
+            categoryLabel: catLabel,
+            price: Number(newProductPrice),
+            originalPrice: newProductOriginalPrice ? Number(newProductOriginalPrice) : undefined,
+            dimensions: newProductDimensions,
+            medium: newProductMedium,
+            images: cleanedImages,
+            description: newProductDesc.trim()
+          })
+        });
+
+        const data = await res.json();
+        if (data.success) {
+          showNotification(`Added item "${newProductName}"`);
+          setIsAddProductOpen(false);
+          setNewProductName('');
+          setNewProductPrice('');
+          setNewProductOriginalPrice('');
+          setNewProductDesc('');
+          setNewProductImages(['']);
+          fetchAllData();
+        } else {
+          alert(data.error || 'Failed to add item');
+        }
       }
     } catch {
-      alert('Error creating item');
+      alert('Error saving product');
     }
   };
 
@@ -237,7 +316,6 @@ export default function OwnerPortalPage() {
     }
   };
 
-  // Add Order handler
   const handleAddOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!orderCustomerName || !orderItemName || !orderTotalAmount) {
@@ -313,7 +391,6 @@ export default function OwnerPortalPage() {
     setDeliveringOrder(null);
   };
 
-  // Update order status (ONLY records delivery expense when status === 'Delivered')
   const handleUpdateOrderStatus = async (
     orderId: string,
     status: Order['status'],
@@ -389,7 +466,6 @@ export default function OwnerPortalPage() {
     }
   };
 
-  // Add Expense handler
   const handleAddExpense = async (e: React.FormEvent) => {
     e.preventDefault();
     const finalCategory =
@@ -466,143 +542,151 @@ export default function OwnerPortalPage() {
 
   if (!authChecked) {
     return (
-      <div className="min-h-screen bg-slate-100 flex items-center justify-center p-6 text-sm text-slate-600 font-sans">
+      <div className="min-h-screen bg-[#F8F1E6] flex items-center justify-center p-6 text-sm text-[#4B2E1E] font-sans">
         Loading...
       </div>
     );
   }
 
-  // Direct Owner Login if not signed in
   if (!user || !isOwner) {
     return <OwnerLogin />;
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-900 flex flex-col md:flex-row font-sans">
+    <div className="min-h-screen bg-[#F8F1E6] text-[#4B2E1E] flex flex-col md:flex-row font-sans">
       {/* Toast Notification */}
       {actionMessage && (
-        <div className="fixed top-4 right-4 z-50 bg-slate-900 text-white px-4 py-3 rounded-lg shadow-lg text-sm font-medium">
+        <div className="fixed top-4 right-4 z-50 bg-[#4B2E1E] text-[#F8F1E6] px-4 py-3 rounded-xl shadow-lg border border-[#D4AF7A] text-sm font-medium">
           {actionMessage}
         </div>
       )}
 
-      {/* SIDEBAR */}
-      <aside className="w-full md:w-64 bg-white border-r border-slate-200 flex flex-col shrink-0">
-        <div className="p-5 border-b border-slate-200">
-          <div className="text-lg font-bold text-slate-900">TINTOZA Owner</div>
-          <div className="text-xs text-slate-500 mt-0.5">{user.name} (+91 {user.phone})</div>
+      {/* SIDEBAR - BROWN THEME + LOGO */}
+      <aside className="w-full md:w-64 bg-[#F2EAE0] border-r border-[#DEC49E] flex flex-col shrink-0">
+        <div className="p-5 border-b border-[#DEC49E] flex items-center gap-3">
+          <div className="w-12 h-12 rounded-xl bg-white p-1.5 border border-[#DEC49E] shrink-0 flex items-center justify-center shadow-sm">
+            <img
+              src="/images/logo/logo.png"
+              alt="TINTOZA Logo"
+              className="w-full h-full object-contain"
+            />
+          </div>
+          <div className="min-w-0">
+            <div className="text-base font-bold text-[#4B2E1E] truncate">TINTOZA Owner</div>
+            <div className="text-xs text-[#8C6F54] truncate">+91 {user.phone}</div>
+          </div>
         </div>
 
         <nav className="p-4 space-y-6 flex-1 overflow-y-auto">
           {/* ACCOUNT & FINANCE */}
           <div>
-            <div className="px-3 mb-2 text-xs font-bold text-slate-400">Account &amp; Finance</div>
-            <div className="space-y-1">
+            <div className="px-3 mb-2 text-xs font-bold text-[#8C6F54]">Account &amp; Finance</div>
+            <div className="space-y-1.5">
               <button
                 type="button"
                 onClick={() => setActiveTab('inventory')}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
                   activeTab === 'inventory'
-                    ? 'bg-slate-900 text-white'
-                    : 'text-slate-700 hover:bg-slate-100'
+                    ? 'bg-[#4B2E1E] text-[#F8F1E6] font-semibold shadow-sm'
+                    : 'text-[#4B2E1E] hover:bg-white/80'
                 }`}
               >
-                <Boxes className="w-4 h-4 shrink-0" />
+                <Boxes className={`w-4 h-4 shrink-0 ${activeTab === 'inventory' ? 'text-[#D4AF7A]' : 'text-[#8C6F54]'}`} />
                 <span>Inventory &amp; Item Count</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab('expenses')}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
                   activeTab === 'expenses'
-                    ? 'bg-slate-900 text-white'
-                    : 'text-slate-700 hover:bg-slate-100'
+                    ? 'bg-[#4B2E1E] text-[#F8F1E6] font-semibold shadow-sm'
+                    : 'text-[#4B2E1E] hover:bg-white/80'
                 }`}
               >
-                <Receipt className="w-4 h-4 shrink-0" />
+                <Receipt className={`w-4 h-4 shrink-0 ${activeTab === 'expenses' ? 'text-[#D4AF7A]' : 'text-[#8C6F54]'}`} />
                 <span>Expenses</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab('revenue')}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
                   activeTab === 'revenue'
-                    ? 'bg-slate-900 text-white'
-                    : 'text-slate-700 hover:bg-slate-100'
+                    ? 'bg-[#4B2E1E] text-[#F8F1E6] font-semibold shadow-sm'
+                    : 'text-[#4B2E1E] hover:bg-white/80'
                 }`}
               >
-                <TrendingUp className="w-4 h-4 shrink-0" />
+                <TrendingUp className={`w-4 h-4 shrink-0 ${activeTab === 'revenue' ? 'text-[#D4AF7A]' : 'text-[#8C6F54]'}`} />
                 <span>Revenue &amp; Profit</span>
               </button>
             </div>
           </div>
 
-          {/* BUSINESS */}
+          {/* BUSINESS OPERATIONS */}
           <div>
-            <div className="px-3 mb-2 text-xs font-bold text-slate-400">Business Operations</div>
-            <div className="space-y-1">
+            <div className="px-3 mb-2 text-xs font-bold text-[#8C6F54]">Business Operations</div>
+            <div className="space-y-1.5">
               <button
                 type="button"
                 onClick={() => setActiveTab('orders')}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
                   activeTab === 'orders'
-                    ? 'bg-slate-900 text-white'
-                    : 'text-slate-700 hover:bg-slate-100'
+                    ? 'bg-[#4B2E1E] text-[#F8F1E6] font-semibold shadow-sm'
+                    : 'text-[#4B2E1E] hover:bg-white/80'
                 }`}
               >
-                <ShoppingBag className="w-4 h-4 shrink-0" />
+                <ShoppingBag className={`w-4 h-4 shrink-0 ${activeTab === 'orders' ? 'text-[#D4AF7A]' : 'text-[#8C6F54]'}`} />
                 <span>Orders</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab('products')}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
                   activeTab === 'products'
-                    ? 'bg-slate-900 text-white'
-                    : 'text-slate-700 hover:bg-slate-100'
+                    ? 'bg-[#4B2E1E] text-[#F8F1E6] font-semibold shadow-sm'
+                    : 'text-[#4B2E1E] hover:bg-white/80'
                 }`}
               >
-                <Package className="w-4 h-4 shrink-0" />
+                <Package className={`w-4 h-4 shrink-0 ${activeTab === 'products' ? 'text-[#D4AF7A]' : 'text-[#8C6F54]'}`} />
                 <span>Products</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab('clients')}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
                   activeTab === 'clients'
-                    ? 'bg-slate-900 text-white'
-                    : 'text-slate-700 hover:bg-slate-100'
+                    ? 'bg-[#4B2E1E] text-[#F8F1E6] font-semibold shadow-sm'
+                    : 'text-[#4B2E1E] hover:bg-white/80'
                 }`}
               >
-                <Users className="w-4 h-4 shrink-0" />
+                <Users className={`w-4 h-4 shrink-0 ${activeTab === 'clients' ? 'text-[#D4AF7A]' : 'text-[#8C6F54]'}`} />
                 <span>Clients</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab('inquiries')}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
                   activeTab === 'inquiries'
-                    ? 'bg-slate-900 text-white'
-                    : 'text-slate-700 hover:bg-slate-100'
+                    ? 'bg-[#4B2E1E] text-[#F8F1E6] font-semibold shadow-sm'
+                    : 'text-[#4B2E1E] hover:bg-white/80'
                 }`}
               >
-                <ClipboardList className="w-4 h-4 shrink-0" />
+                <ClipboardList className={`w-4 h-4 shrink-0 ${activeTab === 'inquiries' ? 'text-[#D4AF7A]' : 'text-[#8C6F54]'}`} />
                 <span>Custom Enquiries</span>
               </button>
             </div>
           </div>
         </nav>
 
-        <div className="p-4 border-t border-slate-200">
+        <div className="p-4 border-t border-[#DEC49E]">
           <button
             type="button"
             onClick={logout}
-            className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg border border-slate-300 text-sm font-medium text-slate-700 hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition-colors"
+            className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-white border border-[#DEC49E] text-sm font-semibold text-[#4B2E1E] hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition-colors"
           >
             <LogOut className="w-4 h-4" />
             <span>Sign Out</span>
@@ -613,9 +697,9 @@ export default function OwnerPortalPage() {
       {/* MAIN CONTENT */}
       <main className="flex-1 flex flex-col min-w-0">
         {/* Top Bar */}
-        <header className="h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-between sticky top-0 z-20">
+        <header className="h-16 bg-white/90 border-b border-[#DEC49E] px-6 flex items-center justify-between sticky top-0 z-20">
           <div>
-            <h1 className="text-lg font-bold text-slate-900">
+            <h1 className="text-lg font-bold text-[#4B2E1E]">
               {activeTab === 'inventory' && 'Inventory Details & Item Count Management'}
               {activeTab === 'expenses' && 'Expenses'}
               {activeTab === 'revenue' && 'Revenue & Net Profit'}
@@ -630,7 +714,7 @@ export default function OwnerPortalPage() {
             <button
               type="button"
               onClick={fetchAllData}
-              className="p-2 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-700"
+              className="p-2 rounded-lg border border-[#DEC49E] bg-[#FAF6F0] hover:bg-[#E6D5C1] text-[#4B2E1E]"
               title="Refresh from Database"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -638,10 +722,10 @@ export default function OwnerPortalPage() {
             {activeTab === 'products' && (
               <button
                 type="button"
-                onClick={() => setIsAddProductOpen(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800"
+                onClick={openAddProductModal}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#4B2E1E] text-[#F8F1E6] text-sm font-semibold hover:bg-[#382216]"
               >
-                <Plus className="w-4 h-4" />
+                <Plus className="w-4 h-4 text-[#D4AF7A]" />
                 <span>Add Product</span>
               </button>
             )}
@@ -649,9 +733,9 @@ export default function OwnerPortalPage() {
               <button
                 type="button"
                 onClick={() => setIsAddOrderOpen(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#4B2E1E] text-[#F8F1E6] text-sm font-semibold hover:bg-[#382216]"
               >
-                <Plus className="w-4 h-4" />
+                <Plus className="w-4 h-4 text-[#D4AF7A]" />
                 <span>Add Order</span>
               </button>
             )}
@@ -659,9 +743,9 @@ export default function OwnerPortalPage() {
               <button
                 type="button"
                 onClick={() => setIsAddExpenseOpen(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#4B2E1E] text-[#F8F1E6] text-sm font-semibold hover:bg-[#382216]"
               >
-                <Plus className="w-4 h-4" />
+                <Plus className="w-4 h-4 text-[#D4AF7A]" />
                 <span>Add Expense</span>
               </button>
             )}
@@ -684,16 +768,16 @@ export default function OwnerPortalPage() {
           {activeTab === 'expenses' && (
             <div className="space-y-6">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="p-5 rounded-xl bg-white border border-slate-200 shadow-sm">
-                  <div className="text-sm text-slate-500 font-medium">Total Expenses</div>
-                  <div className="text-2xl font-bold text-slate-900 mt-1 num-normal">
+                <div className="p-5 rounded-xl bg-white border border-[#DEC49E] shadow-sm">
+                  <div className="text-sm text-[#8C6F54] font-medium">Total Expenses</div>
+                  <div className="text-2xl font-bold text-[#4B2E1E] mt-1 num-normal">
                     {formatINR(expenses.reduce((sum, e) => sum + e.amount, 0))}
                   </div>
-                  <div className="text-xs text-slate-500 mt-1">{expenses.length} entries</div>
+                  <div className="text-xs text-[#8C6F54] mt-1">{expenses.length} entries</div>
                 </div>
-                <div className="p-5 rounded-xl bg-white border border-slate-200 shadow-sm">
-                  <div className="text-sm text-slate-500 font-medium">Shipping &amp; Delivery Expenses</div>
-                  <div className="text-2xl font-bold text-slate-900 mt-1 num-normal">
+                <div className="p-5 rounded-xl bg-white border border-[#DEC49E] shadow-sm">
+                  <div className="text-sm text-[#8C6F54] font-medium">Shipping &amp; Delivery Expenses</div>
+                  <div className="text-2xl font-bold text-[#4B2E1E] mt-1 num-normal">
                     {formatINR(
                       expenses
                         .filter(e => e.category === ExpenseCategory.SHIPPING)
@@ -701,9 +785,9 @@ export default function OwnerPortalPage() {
                     )}
                   </div>
                 </div>
-                <div className="p-5 rounded-xl bg-white border border-slate-200 shadow-sm">
-                  <div className="text-sm text-slate-500 font-medium">Materials &amp; Supplies</div>
-                  <div className="text-2xl font-bold text-slate-900 mt-1 num-normal">
+                <div className="p-5 rounded-xl bg-white border border-[#DEC49E] shadow-sm">
+                  <div className="text-sm text-[#8C6F54] font-medium">Materials &amp; Supplies</div>
+                  <div className="text-2xl font-bold text-[#4B2E1E] mt-1 num-normal">
                     {formatINR(
                       expenses
                         .filter(e => e.category !== ExpenseCategory.SHIPPING)
@@ -713,14 +797,14 @@ export default function OwnerPortalPage() {
                 </div>
               </div>
 
-              <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-                <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+              <div className="bg-white rounded-xl border border-[#DEC49E] overflow-hidden shadow-sm">
+                <div className="p-4 border-b border-[#E6D5C1] flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-3">
-                    <div className="text-base font-bold text-slate-900">Expense List</div>
+                    <div className="text-base font-bold text-[#4B2E1E]">Expense List</div>
                     <select
                       value={expenseCategoryFilter}
                       onChange={(e) => setExpenseCategoryFilter(e.target.value)}
-                      className="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-sm text-slate-900"
+                      className="px-3 py-1.5 rounded-lg bg-[#FAF6F0] border border-[#DEC49E] text-sm text-[#4B2E1E]"
                     >
                       <option value="all">All Categories ({expenses.length})</option>
                       {availableExpenseCategories.map((cat) => {
@@ -737,16 +821,16 @@ export default function OwnerPortalPage() {
                   <button
                     type="button"
                     onClick={() => setIsAddExpenseOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#4B2E1E] text-[#F8F1E6] text-sm font-semibold hover:bg-[#382216]"
                   >
-                    <Plus className="w-4 h-4" />
+                    <Plus className="w-4 h-4 text-[#D4AF7A]" />
                     <span>Add Expense</span>
                   </button>
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm text-slate-800">
-                    <thead className="bg-slate-50 text-xs font-semibold text-slate-600 border-b border-slate-200">
+                  <table className="w-full text-left text-sm text-[#4B2E1E]">
+                    <thead className="bg-[#FAF6F0] text-xs font-semibold text-[#8C6F54] border-b border-[#E6D5C1]">
                       <tr>
                         <th className="p-4">Date</th>
                         <th className="p-4">Title / Description</th>
@@ -756,20 +840,20 @@ export default function OwnerPortalPage() {
                         <th className="p-4 text-right">Action</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200">
+                    <tbody className="divide-y divide-[#E6D5C1]/70">
                       {expenses
                         .filter(exp => expenseCategoryFilter === 'all' || exp.category === expenseCategoryFilter)
                         .map(exp => (
-                          <tr key={exp.id} className="hover:bg-slate-50">
-                            <td className="p-4 text-slate-600 num-normal">{exp.date}</td>
-                            <td className="p-4 font-medium text-slate-900">{exp.title}</td>
+                          <tr key={exp.id} className="hover:bg-[#FAF6F0]/70">
+                            <td className="p-4 text-[#8C6F54] num-normal">{exp.date}</td>
+                            <td className="p-4 font-semibold text-[#4B2E1E]">{exp.title}</td>
                             <td className="p-4">
-                              <span className="px-2.5 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-800 border border-slate-200">
+                              <span className="px-2.5 py-1 rounded-md text-xs font-medium bg-[#FAF6F0] text-[#4B2E1E] border border-[#DEC49E]">
                                 {exp.category}
                               </span>
                             </td>
-                            <td className="p-4 text-slate-600 text-xs">{exp.notes || '—'}</td>
-                            <td className="p-4 font-bold text-slate-900 num-normal">
+                            <td className="p-4 text-[#8C6F54] text-xs">{exp.notes || '—'}</td>
+                            <td className="p-4 font-bold text-[#4B2E1E] num-normal">
                               {formatINR(exp.amount)}
                             </td>
                             <td className="p-4 text-right">
@@ -795,58 +879,58 @@ export default function OwnerPortalPage() {
           {activeTab === 'revenue' && (
             <div className="space-y-6">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="p-5 rounded-xl bg-white border border-slate-200 shadow-sm">
-                  <div className="text-sm text-slate-500 font-medium">Total Revenue</div>
-                  <div className="text-2xl font-bold text-slate-900 mt-1 num-normal">
+                <div className="p-5 rounded-xl bg-white border border-[#DEC49E] shadow-sm">
+                  <div className="text-sm text-[#8C6F54] font-medium">Total Revenue</div>
+                  <div className="text-2xl font-bold text-[#4B2E1E] mt-1 num-normal">
                     {formatINR(financials.totalRevenue)}
                   </div>
-                  <div className="text-xs text-slate-500 mt-1">
+                  <div className="text-xs text-[#8C6F54] mt-1">
                     From {financials.totalOrdersCount} orders
                   </div>
                 </div>
 
-                <div className="p-5 rounded-xl bg-white border border-slate-200 shadow-sm">
-                  <div className="text-sm text-slate-500 font-medium">Total Expenses</div>
+                <div className="p-5 rounded-xl bg-white border border-[#DEC49E] shadow-sm">
+                  <div className="text-sm text-[#8C6F54] font-medium">Total Expenses</div>
                   <div className="text-2xl font-bold text-red-700 mt-1 num-normal">
                     {formatINR(financials.totalExpenses)}
                   </div>
-                  <div className="text-xs text-slate-500 mt-1">All recorded expenses</div>
+                  <div className="text-xs text-[#8C6F54] mt-1">All recorded expenses</div>
                 </div>
 
-                <div className="p-5 rounded-xl bg-white border border-slate-200 shadow-sm">
-                  <div className="text-sm text-slate-500 font-medium">Net Profit</div>
-                  <div className="text-2xl font-bold text-emerald-700 mt-1 num-normal">
+                <div className="p-5 rounded-xl bg-[#FAF6F0] border-2 border-[#D4AF7A] shadow-sm">
+                  <div className="text-sm text-[#4B2E1E] font-semibold">Net Profit</div>
+                  <div className="text-2xl font-bold text-emerald-800 mt-1 num-normal">
                     {formatINR(financials.netProfit)}
                   </div>
-                  <div className="text-xs text-slate-500 mt-1 num-normal">
+                  <div className="text-xs text-[#8C6F54] mt-1 num-normal">
                     Margin: {financials.totalRevenue > 0 ? ((financials.netProfit / financials.totalRevenue) * 100).toFixed(1) : 0}%
                   </div>
                 </div>
 
-                <div className="p-5 rounded-xl bg-white border border-slate-200 shadow-sm">
-                  <div className="text-sm text-slate-500 font-medium">Average Order Amount</div>
-                  <div className="text-2xl font-bold text-slate-900 mt-1 num-normal">
+                <div className="p-5 rounded-xl bg-white border border-[#DEC49E] shadow-sm">
+                  <div className="text-sm text-[#8C6F54] font-medium">Average Order Amount</div>
+                  <div className="text-2xl font-bold text-[#4B2E1E] mt-1 num-normal">
                     {formatINR(financials.averageOrderValue)}
                   </div>
-                  <div className="text-xs text-slate-500 mt-1">Per order</div>
+                  <div className="text-xs text-[#8C6F54] mt-1">Per order</div>
                 </div>
               </div>
 
-              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-3">
-                <h2 className="text-base font-bold text-slate-900">Recent Orders Summary</h2>
+              <div className="bg-white p-5 rounded-xl border border-[#DEC49E] shadow-sm space-y-3">
+                <h2 className="text-base font-bold text-[#4B2E1E]">Recent Orders Summary</h2>
                 {orders.length === 0 ? (
-                  <p className="text-sm text-slate-500">No orders in database yet.</p>
+                  <p className="text-sm text-[#8C6F54]">No orders in database yet.</p>
                 ) : (
-                  <div className="divide-y divide-slate-200">
+                  <div className="divide-y divide-[#E6D5C1]">
                     {orders.slice(0, 10).map(o => (
                       <div key={o.id} className="py-3 flex items-center justify-between text-sm">
                         <div>
-                          <div className="font-semibold text-slate-900">{o.customerName}</div>
-                          <div className="text-xs text-slate-500">
+                          <div className="font-semibold text-[#4B2E1E]">{o.customerName}</div>
+                          <div className="text-xs text-[#8C6F54]">
                             {o.orderNumber} • {o.shippingAddress?.city || '-'} • Status: {normalizedOrderStage(o.status)}
                           </div>
                         </div>
-                        <div className="font-bold text-slate-900 num-normal">{formatINR(o.total)}</div>
+                        <div className="font-bold text-[#4B2E1E] num-normal">{formatINR(o.total)}</div>
                       </div>
                     ))}
                   </div>
@@ -859,34 +943,34 @@ export default function OwnerPortalPage() {
           {activeTab === 'orders' && (
             <div className="space-y-6">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                <div className="p-5 rounded-xl bg-white border border-slate-200 shadow-sm">
-                  <div className="text-sm text-slate-500 font-medium">All Orders</div>
-                  <div className="text-2xl font-bold text-slate-900 mt-1 num-normal">{orders.length}</div>
+                <div className="p-5 rounded-xl bg-white border border-[#DEC49E] shadow-sm">
+                  <div className="text-sm text-[#8C6F54] font-medium">All Orders</div>
+                  <div className="text-2xl font-bold text-[#4B2E1E] mt-1 num-normal">{orders.length}</div>
                 </div>
-                <div className="p-5 rounded-xl bg-white border border-slate-200 shadow-sm">
-                  <div className="text-sm text-slate-500 font-medium">Order Placed</div>
+                <div className="p-5 rounded-xl bg-white border border-[#DEC49E] shadow-sm">
+                  <div className="text-sm text-[#8C6F54] font-medium">Order Placed</div>
                   <div className="text-2xl font-bold text-blue-700 mt-1 num-normal">
                     {orders.filter(o => normalizedOrderStage(o.status) === 'Order Placed').length}
                   </div>
                 </div>
-                <div className="p-5 rounded-xl bg-white border border-slate-200 shadow-sm">
-                  <div className="text-sm text-slate-500 font-medium">Need to Order</div>
-                  <div className="text-2xl font-bold text-amber-700 mt-1 num-normal">
+                <div className="p-5 rounded-xl bg-white border border-[#DEC49E] shadow-sm">
+                  <div className="text-sm text-[#8C6F54] font-medium">Need to Order</div>
+                  <div className="text-2xl font-bold text-amber-800 mt-1 num-normal">
                     {orders.filter(o => normalizedOrderStage(o.status) === 'Need to Order').length}
                   </div>
                 </div>
-                <div className="p-5 rounded-xl bg-white border border-slate-200 shadow-sm">
-                  <div className="text-sm text-slate-500 font-medium">Delivered</div>
+                <div className="p-5 rounded-xl bg-white border border-[#DEC49E] shadow-sm">
+                  <div className="text-sm text-[#8C6F54] font-medium">Delivered</div>
                   <div className="text-2xl font-bold text-emerald-700 mt-1 num-normal">
                     {orders.filter(o => normalizedOrderStage(o.status) === 'Delivered').length}
                   </div>
                 </div>
               </div>
 
-              <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-                <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                  <div className="text-sm text-slate-600">
-                    Stages: <strong>Order Placed</strong> → <strong>Need to Order</strong> → <strong>Delivered</strong> (adds delivery expense automatically when Delivered)
+              <div className="bg-white rounded-xl border border-[#DEC49E] overflow-hidden shadow-sm">
+                <div className="p-4 border-b border-[#E6D5C1] flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-sm text-[#8C6F54]">
+                    Stages: <strong className="text-[#4B2E1E]">Order Placed</strong> → <strong className="text-[#4B2E1E]">Need to Order</strong> → <strong className="text-[#4B2E1E]">Delivered</strong> (adds delivery expense automatically when Delivered)
                   </div>
                   <div className="flex items-center gap-1.5">
                     {(['all', 'Order Placed', 'Need to Order', 'Delivered'] as const).map(stage => (
@@ -896,8 +980,8 @@ export default function OwnerPortalPage() {
                         onClick={() => setOrderStageFilter(stage)}
                         className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
                           orderStageFilter === stage
-                            ? 'bg-slate-900 text-white'
-                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                            ? 'bg-[#4B2E1E] text-[#F8F1E6]'
+                            : 'bg-[#FAF6F0] text-[#4B2E1E] border border-[#DEC49E] hover:bg-[#E6D5C1]'
                         }`}
                       >
                         {stage === 'all' ? 'All' : stage}
@@ -907,8 +991,8 @@ export default function OwnerPortalPage() {
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm text-slate-800">
-                    <thead className="bg-slate-50 text-xs font-semibold text-slate-600 border-b border-slate-200">
+                  <table className="w-full text-left text-sm text-[#4B2E1E]">
+                    <thead className="bg-[#FAF6F0] text-xs font-semibold text-[#8C6F54] border-b border-[#E6D5C1]">
                       <tr>
                         <th className="p-4">Order # &amp; Date</th>
                         <th className="p-4">Customer Details</th>
@@ -917,36 +1001,36 @@ export default function OwnerPortalPage() {
                         <th className="p-4">Order Stage</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200">
+                    <tbody className="divide-y divide-[#E6D5C1]/70">
                       {orders
                         .filter(o => orderStageFilter === 'all' || normalizedOrderStage(o.status) === orderStageFilter)
                         .map(order => {
                           const stage = normalizedOrderStage(order.status);
                           return (
-                            <tr key={order.id} className="hover:bg-slate-50">
+                            <tr key={order.id} className="hover:bg-[#FAF6F0]/70">
                               <td className="p-4 align-top">
-                                <div className="font-semibold text-slate-900 num-normal">{order.orderNumber}</div>
-                                <div className="text-xs text-slate-500 mt-0.5">
+                                <div className="font-semibold text-[#4B2E1E] num-normal">{order.orderNumber}</div>
+                                <div className="text-xs text-[#8C6F54] mt-0.5">
                                   {new Date(order.createdAt).toLocaleDateString('en-IN')}
                                 </div>
                               </td>
                               <td className="p-4 align-top">
-                                <div className="font-medium text-slate-900">{order.customerName}</div>
-                                <div className="text-xs text-slate-600">{order.customerPhone || order.customerEmail}</div>
-                                <div className="text-xs text-slate-500">
+                                <div className="font-semibold text-[#4B2E1E]">{order.customerName}</div>
+                                <div className="text-xs text-[#8C6F54]">{order.customerPhone || order.customerEmail}</div>
+                                <div className="text-xs text-[#8C6F54]">
                                   {order.shippingAddress?.city || '-'}, {order.shippingAddress?.state || '-'}
                                 </div>
                               </td>
                               <td className="p-4 align-top">
                                 <div className="space-y-1">
                                   {order.items.map((it, idx) => (
-                                    <div key={idx} className="text-xs text-slate-800 num-normal">
+                                    <div key={idx} className="text-xs text-[#4B2E1E] num-normal">
                                       {it.productName} — Qty: {it.quantity} ({formatINR(it.price)})
                                     </div>
                                   ))}
                                 </div>
                               </td>
-                              <td className="p-4 align-top font-bold text-slate-900 num-normal">
+                              <td className="p-4 align-top font-bold text-[#4B2E1E] num-normal">
                                 {formatINR(order.total)}
                               </td>
                               <td className="p-4 align-top">
@@ -1002,15 +1086,15 @@ export default function OwnerPortalPage() {
           {/* TAB: PRODUCTS */}
           {activeTab === 'products' && (
             <div className="space-y-6">
-              <div className="flex flex-col sm:flex-row gap-3 justify-between items-stretch sm:items-center bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+              <div className="flex flex-col sm:flex-row gap-3 justify-between items-stretch sm:items-center bg-white p-4 rounded-xl border border-[#DEC49E] shadow-sm">
                 <div className="relative flex-1 max-w-md">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-[#8C6F54] absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={productSearch}
                     onChange={(e) => setProductSearch(e.target.value)}
                     placeholder="Search products..."
-                    className="w-full pl-9 pr-3 py-2 rounded-lg bg-white border border-slate-300 text-sm text-slate-900"
+                    className="w-full pl-9 pr-3 py-2 rounded-lg bg-[#FAF6F0] border border-[#DEC49E] text-sm text-[#4B2E1E]"
                   />
                 </div>
                 <div className="flex items-center gap-2">
@@ -1021,8 +1105,8 @@ export default function OwnerPortalPage() {
                       onClick={() => setCategoryFilter(cat)}
                       className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize ${
                         categoryFilter === cat
-                          ? 'bg-slate-900 text-white'
-                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                          ? 'bg-[#4B2E1E] text-[#F8F1E6]'
+                          : 'bg-[#FAF6F0] text-[#4B2E1E] border border-[#DEC49E] hover:bg-[#E6D5C1]'
                       }`}
                     >
                       {cat === 'all' ? 'All' : cat}
@@ -1031,45 +1115,89 @@ export default function OwnerPortalPage() {
                 </div>
               </div>
 
-              <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+              <div className="bg-white rounded-xl border border-[#DEC49E] overflow-hidden shadow-sm">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm text-slate-800">
-                    <thead className="bg-slate-50 text-xs font-semibold text-slate-600 border-b border-slate-200">
+                  <table className="w-full text-left text-sm text-[#4B2E1E]">
+                    <thead className="bg-[#FAF6F0] text-xs font-semibold text-[#8C6F54] border-b border-[#E6D5C1]">
                       <tr>
-                        <th className="p-4">Item Name</th>
+                        <th className="p-4">Images</th>
+                        <th className="p-4">Item Name &amp; Description</th>
                         <th className="p-4">Category</th>
                         <th className="p-4">Dimensions &amp; Medium</th>
                         <th className="p-4">Price</th>
                         <th className="p-4">Status</th>
-                        <th className="p-4 text-right">Action</th>
+                        <th className="p-4 text-right">Actions</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200">
+                    <tbody className="divide-y divide-[#E6D5C1]/70">
                       {filteredProducts.map(product => (
-                        <tr key={product.id} className="hover:bg-slate-50">
-                          <td className="p-4 font-semibold text-slate-900">{product.name}</td>
-                          <td className="p-4">{product.categoryLabel}</td>
-                          <td className="p-4 text-xs text-slate-600">
+                        <tr key={product.id} className="hover:bg-[#FAF6F0]/70">
+                          <td className="p-4 align-top">
+                            {product.images && product.images.length > 0 ? (
+                              <div className="flex items-center gap-2">
+                                <img
+                                  src={getPreviewImageUrl(product.images[0])}
+                                  alt={product.name}
+                                  className="w-12 h-12 rounded-lg object-cover border border-[#DEC49E] bg-[#FAF6F0]"
+                                />
+                                <span className="text-xs font-medium text-[#8C6F54] num-normal">
+                                  {product.images.length} / 5
+                                </span>
+                              </div>
+                            ) : (
+                              <div className="w-12 h-12 rounded-lg border border-dashed border-[#DEC49E] bg-[#FAF6F0] flex items-center justify-center text-[#8C6F54]">
+                                <ImageIcon className="w-4 h-4" />
+                              </div>
+                            )}
+                          </td>
+                          <td className="p-4 align-top">
+                            <div className="font-semibold text-[#4B2E1E]">{product.name}</div>
+                            {product.description && (
+                              <div className="text-xs text-[#8C6F54] mt-1 max-w-xs line-clamp-2">
+                                {product.description}
+                              </div>
+                            )}
+                          </td>
+                          <td className="p-4 align-top">{product.categoryLabel}</td>
+                          <td className="p-4 align-top text-xs text-[#8C6F54]">
                             <div>{product.dimensions}</div>
                             <div>{product.medium}</div>
                           </td>
-                          <td className="p-4 font-bold text-slate-900 num-normal">
+                          <td className="p-4 align-top font-bold text-[#4B2E1E] num-normal">
                             {formatINR(product.price)}
                           </td>
-                          <td className="p-4">
+                          <td className="p-4 align-top">
                             <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
                               <CheckCircle2 className="w-3.5 h-3.5" /> In Stock
                             </span>
                           </td>
-                          <td className="p-4 text-right">
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteProduct(product.id, product.name)}
-                              className="p-1.5 rounded-md text-red-600 hover:bg-red-50"
-                              title="Delete Product"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                          <td className="p-4 align-top text-right">
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setViewingProduct(product)}
+                                className="p-1.5 rounded-md text-[#4B2E1E] hover:bg-[#E6D5C1]/60"
+                                title="View Description & Image URLs"
+                              >
+                                <Eye className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openEditProductModal(product)}
+                                className="p-1.5 rounded-md text-[#4B2E1E] hover:bg-[#E6D5C1]/60"
+                                title="Edit Product"
+                              >
+                                <Edit2 className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteProduct(product.id, product.name)}
+                                className="p-1.5 rounded-md text-red-600 hover:bg-red-50"
+                                title="Delete Product"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -1084,28 +1212,28 @@ export default function OwnerPortalPage() {
           {activeTab === 'clients' && (
             <div className="space-y-6">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="p-5 rounded-xl bg-white border border-slate-200 shadow-sm">
-                  <div className="text-sm text-slate-500 font-medium">Total Clients</div>
-                  <div className="text-2xl font-bold text-slate-900 mt-1 num-normal">{clients.length}</div>
+                <div className="p-5 rounded-xl bg-white border border-[#DEC49E] shadow-sm">
+                  <div className="text-sm text-[#8C6F54] font-medium">Total Clients</div>
+                  <div className="text-2xl font-bold text-[#4B2E1E] mt-1 num-normal">{clients.length}</div>
                 </div>
-                <div className="p-5 rounded-xl bg-white border border-slate-200 shadow-sm">
-                  <div className="text-sm text-slate-500 font-medium">VIP Clients</div>
-                  <div className="text-2xl font-bold text-slate-900 mt-1 num-normal">
+                <div className="p-5 rounded-xl bg-white border border-[#DEC49E] shadow-sm">
+                  <div className="text-sm text-[#8C6F54] font-medium">VIP Clients</div>
+                  <div className="text-2xl font-bold text-[#4B2E1E] mt-1 num-normal">
                     {clients.filter(c => c.status === 'VIP Collector').length}
                   </div>
                 </div>
-                <div className="p-5 rounded-xl bg-white border border-slate-200 shadow-sm">
-                  <div className="text-sm text-slate-500 font-medium">Average Client Spend</div>
-                  <div className="text-2xl font-bold text-slate-900 mt-1 num-normal">
+                <div className="p-5 rounded-xl bg-white border border-[#DEC49E] shadow-sm">
+                  <div className="text-sm text-[#8C6F54] font-medium">Average Client Spend</div>
+                  <div className="text-2xl font-bold text-[#4B2E1E] mt-1 num-normal">
                     {formatINR(clients.reduce((s, c) => s + c.lifetimeSpend, 0) / (clients.length || 1))}
                   </div>
                 </div>
               </div>
 
-              <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+              <div className="bg-white rounded-xl border border-[#DEC49E] overflow-hidden shadow-sm">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm text-slate-800">
-                    <thead className="bg-slate-50 text-xs font-semibold text-slate-600 border-b border-slate-200">
+                  <table className="w-full text-left text-sm text-[#4B2E1E]">
+                    <thead className="bg-[#FAF6F0] text-xs font-semibold text-[#8C6F54] border-b border-[#E6D5C1]">
                       <tr>
                         <th className="p-4">Name</th>
                         <th className="p-4">Phone</th>
@@ -1116,30 +1244,30 @@ export default function OwnerPortalPage() {
                         <th className="p-4">Last Order</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200">
+                    <tbody className="divide-y divide-[#E6D5C1]/70">
                       {clients.map(client => (
-                        <tr key={client.id} className="hover:bg-slate-50">
-                          <td className="p-4 font-semibold text-slate-900">{client.name}</td>
+                        <tr key={client.id} className="hover:bg-[#FAF6F0]/70">
+                          <td className="p-4 font-semibold text-[#4B2E1E]">{client.name}</td>
                           <td className="p-4">
                             <span className="inline-flex items-center gap-1">
-                              <Phone className="w-3.5 h-3.5 text-slate-400" /> {client.phone || '—'}
+                              <Phone className="w-3.5 h-3.5 text-[#8C6F54]" /> {client.phone || '—'}
                             </span>
                           </td>
                           <td className="p-4">
                             <span className="inline-flex items-center gap-1">
-                              <Mail className="w-3.5 h-3.5 text-slate-400" /> {client.email || '—'}
+                              <Mail className="w-3.5 h-3.5 text-[#8C6F54]" /> {client.email || '—'}
                             </span>
                           </td>
                           <td className="p-4">
                             <span className="inline-flex items-center gap-1">
-                              <MapPin className="w-3.5 h-3.5 text-slate-400" /> {client.city || '—'}
+                              <MapPin className="w-3.5 h-3.5 text-[#8C6F54]" /> {client.city || '—'}
                             </span>
                           </td>
                           <td className="p-4 num-normal">{client.totalOrders}</td>
-                          <td className="p-4 font-bold text-slate-900 num-normal">
+                          <td className="p-4 font-bold text-[#4B2E1E] num-normal">
                             {formatINR(client.lifetimeSpend)}
                           </td>
-                          <td className="p-4 text-slate-600 text-xs num-normal">{client.lastOrderDate}</td>
+                          <td className="p-4 text-[#8C6F54] text-xs num-normal">{client.lastOrderDate}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -1151,26 +1279,26 @@ export default function OwnerPortalPage() {
 
           {/* TAB: CUSTOM ENQUIRIES */}
           {activeTab === 'inquiries' && (
-            <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+            <div className="bg-white rounded-xl border border-[#DEC49E] p-5 shadow-sm space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="text-base font-bold text-slate-900">Custom Enquiries ({inquiries.length})</h2>
+                <h2 className="text-base font-bold text-[#4B2E1E]">Custom Enquiries ({inquiries.length})</h2>
               </div>
 
               {inquiries.length === 0 ? (
-                <p className="text-sm text-slate-500">No custom enquiries in database.</p>
+                <p className="text-sm text-[#8C6F54]">No custom enquiries in database.</p>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {inquiries.map(inq => (
-                    <div key={inq.id} className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-2 text-sm">
+                    <div key={inq.id} className="p-4 rounded-xl bg-[#FAF6F0] border border-[#DEC49E] space-y-2 text-sm">
                       <div className="flex items-start justify-between">
                         <div>
-                          <div className="font-bold text-slate-900">{inq.name}</div>
-                          <div className="text-xs text-slate-600">{inq.email} • {inq.phone}</div>
+                          <div className="font-bold text-[#4B2E1E]">{inq.name}</div>
+                          <div className="text-xs text-[#8C6F54]">{inq.email} • {inq.phone}</div>
                         </div>
                         <select
                           value={inq.status}
                           onChange={(e) => handleUpdateInquiryStatus(inq.id, e.target.value as CustomOrderInquiry['status'])}
-                          className="px-2.5 py-1 rounded-md text-xs font-medium border border-slate-300 bg-white"
+                          className="px-2.5 py-1 rounded-md text-xs font-medium border border-[#DEC49E] bg-white text-[#4B2E1E]"
                         >
                           <option value="New">New</option>
                           <option value="In Review">In Review</option>
@@ -1179,14 +1307,14 @@ export default function OwnerPortalPage() {
                           <option value="Completed">Completed</option>
                         </select>
                       </div>
-                      <div className="text-xs text-slate-700 grid grid-cols-2 gap-2 pt-2 border-t border-slate-200">
+                      <div className="text-xs text-[#4B2E1E] grid grid-cols-2 gap-2 pt-2 border-t border-[#E6D5C1]">
                         <div>Type: <strong className="capitalize">{inq.artType}</strong></div>
                         <div>Size: <strong>{inq.dimensions}</strong></div>
                         <div>Room: <strong>{inq.roomType}</strong></div>
                         <div>Budget: <strong>{inq.budgetRange}</strong></div>
                       </div>
                       {inq.notes && (
-                        <div className="text-xs text-slate-700 pt-1">
+                        <div className="text-xs text-[#4B2E1E] pt-1">
                           <strong>Notes:</strong> {inq.notes}
                         </div>
                       )}
@@ -1199,34 +1327,44 @@ export default function OwnerPortalPage() {
         </div>
       </main>
 
-      {/* MODAL: ADD PRODUCT */}
+      {/* MODAL: ADD / EDIT PRODUCT */}
       {isAddProductOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-lg bg-white rounded-xl p-6 shadow-xl border border-slate-200 my-8">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-200 mb-5">
-              <h3 className="text-lg font-bold text-slate-900">Add Product</h3>
-              <button type="button" onClick={() => setIsAddProductOpen(false)} className="p-1.5 rounded-lg hover:bg-slate-100">
+          <div className="w-full max-w-xl bg-white rounded-2xl p-6 shadow-xl border border-[#DEC49E] my-8 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-4 border-b border-[#E6D5C1] mb-5">
+              <h3 className="text-lg font-bold text-[#4B2E1E]">
+                {editingProduct ? 'Edit Product' : 'Add Product'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsAddProductOpen(false);
+                  setEditingProduct(null);
+                }}
+                className="p-1.5 rounded-lg hover:bg-[#FAF6F0]"
+              >
                 <X className="w-5 h-5" />
               </button>
             </div>
             <form onSubmit={handleAddProduct} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Product Title *</label>
+                <label className="block text-sm font-medium text-[#4B2E1E] mb-1">Product Title *</label>
                 <input
                   type="text"
                   required
                   value={newProductName}
                   onChange={(e) => setNewProductName(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  placeholder="Enter product name"
+                  className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E]"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Category *</label>
+                  <label className="block text-sm font-medium text-[#4B2E1E] mb-1">Category *</label>
                   <select
                     value={newProductCategory}
                     onChange={(e) => setNewProductCategory(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                    className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E]"
                   >
                     <option value="texture">Texture Art</option>
                     <option value="thread">Thread Art</option>
@@ -1235,54 +1373,133 @@ export default function OwnerPortalPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Price (₹) *</label>
+                  <label className="block text-sm font-medium text-[#4B2E1E] mb-1">Price (₹) *</label>
                   <input
                     type="number"
                     required
                     value={newProductPrice}
                     onChange={(e) => setNewProductPrice(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm num-normal"
+                    placeholder="e.g. 12500"
+                    className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E] num-normal"
                   />
                 </div>
               </div>
               {newProductCategory === 'custom' && (
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Custom Category *</label>
+                  <label className="block text-sm font-medium text-[#4B2E1E] mb-1">Custom Category *</label>
                   <input
                     type="text"
                     required
                     value={customCategoryText}
                     onChange={(e) => setCustomCategoryText(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                    className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E]"
                   />
                 </div>
               )}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Dimensions</label>
+                  <label className="block text-sm font-medium text-[#4B2E1E] mb-1">Dimensions</label>
                   <input
                     type="text"
                     value={newProductDimensions}
                     onChange={(e) => setNewProductDimensions(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                    className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E]"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Medium</label>
+                  <label className="block text-sm font-medium text-[#4B2E1E] mb-1">Medium</label>
                   <input
                     type="text"
                     value={newProductMedium}
                     onChange={(e) => setNewProductMedium(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                    className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E]"
                   />
                 </div>
               </div>
-              <div className="flex justify-end gap-3 pt-4 border-t border-slate-200">
-                <button type="button" onClick={() => setIsAddProductOpen(false)} className="px-4 py-2 rounded-lg border border-slate-300 text-sm">
+
+              <div>
+                <label className="block text-sm font-medium text-[#4B2E1E] mb-1">Description</label>
+                <textarea
+                  rows={3}
+                  value={newProductDesc}
+                  onChange={(e) => setNewProductDesc(e.target.value)}
+                  placeholder="Enter product description, details, finish, or notes..."
+                  className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E]"
+                />
+              </div>
+
+              {/* Image URLs (Google Drive or Direct Links - Max 5) */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="block text-sm font-medium text-[#4B2E1E]">
+                    Image URLs (Google Drive / Image Link — Max 5)
+                  </label>
+                  <span className="text-xs font-medium text-[#8C6F54] num-normal">
+                    {newProductImages.filter(u => u.trim()).length} / 5 URLs added
+                  </span>
+                </div>
+
+                <div className="space-y-2">
+                  {newProductImages.map((url, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      {url.trim() ? (
+                        <img
+                          src={getPreviewImageUrl(url)}
+                          alt={`Preview ${idx + 1}`}
+                          className="w-10 h-10 rounded-lg object-cover border border-[#DEC49E] bg-[#FAF6F0] shrink-0"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-lg border border-dashed border-[#DEC49E] bg-[#FAF6F0] flex items-center justify-center text-[#8C6F54] text-xs font-semibold shrink-0">
+                          {idx + 1}
+                        </div>
+                      )}
+                      <input
+                        type="url"
+                        value={url}
+                        onChange={(e) => handleProductImageChange(idx, e.target.value)}
+                        placeholder={`Paste Google Drive or image URL #${idx + 1}`}
+                        className="flex-1 px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveProductImageSlot(idx)}
+                        className="p-2 rounded-lg text-red-600 hover:bg-red-50 shrink-0"
+                        title="Remove image URL"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                {newProductImages.length < 5 && (
+                  <button
+                    type="button"
+                    onClick={handleAddProductImageSlot}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DEC49E] bg-[#FAF6F0] text-xs font-semibold text-[#4B2E1E] hover:bg-[#E6D5C1]"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Image URL ({newProductImages.length}/5)</span>
+                  </button>
+                )}
+                <p className="text-xs text-[#8C6F54]">
+                  Supports Google Drive share links (make sure link access is set to &ldquo;Anyone with the link&rdquo;).
+                </p>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-4 border-t border-[#E6D5C1]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAddProductOpen(false);
+                    setEditingProduct(null);
+                  }}
+                  className="px-4 py-2 rounded-lg border border-[#DEC49E] text-sm text-[#4B2E1E]"
+                >
                   Cancel
                 </button>
-                <button type="submit" className="px-5 py-2 rounded-lg bg-slate-900 text-white text-sm font-semibold">
-                  Save Product
+                <button type="submit" className="px-5 py-2 rounded-lg bg-[#4B2E1E] text-[#F8F1E6] text-sm font-semibold hover:bg-[#382216]">
+                  {editingProduct ? 'Update Product' : 'Save Product'}
                 </button>
               </div>
             </form>
@@ -1290,106 +1507,207 @@ export default function OwnerPortalPage() {
         </div>
       )}
 
+      {/* MODAL: VIEW PRODUCT DETAIL (DESCRIPTION + MAX 5 IMAGES) */}
+      {viewingProduct && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-2xl bg-white rounded-2xl p-6 shadow-xl border border-[#DEC49E] my-8">
+            <div className="flex items-center justify-between pb-4 border-b border-[#E6D5C1] mb-4">
+              <div>
+                <h3 className="text-lg font-bold text-[#4B2E1E]">{viewingProduct.name}</h3>
+                <p className="text-sm text-[#8C6F54]">{viewingProduct.categoryLabel}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingProduct(null)}
+                className="p-1.5 rounded-lg hover:bg-[#FAF6F0]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-4 text-sm">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-4 rounded-xl bg-[#FAF6F0] border border-[#DEC49E]">
+                <div>
+                  <div className="text-xs text-[#8C6F54]">Price</div>
+                  <div className="font-bold text-[#4B2E1E] num-normal">{formatINR(viewingProduct.price)}</div>
+                </div>
+                <div>
+                  <div className="text-xs text-[#8C6F54]">Dimensions</div>
+                  <div className="font-medium text-[#4B2E1E]">{viewingProduct.dimensions || '—'}</div>
+                </div>
+                <div>
+                  <div className="text-xs text-[#8C6F54]">Medium</div>
+                  <div className="font-medium text-[#4B2E1E]">{viewingProduct.medium || '—'}</div>
+                </div>
+              </div>
+
+              <div>
+                <div className="text-xs font-semibold text-[#8C6F54] mb-1">Description</div>
+                <div className="p-3 rounded-xl bg-[#FAF6F0] border border-[#DEC49E] text-[#4B2E1E] whitespace-pre-wrap">
+                  {viewingProduct.description || 'No description added.'}
+                </div>
+              </div>
+
+              <div>
+                <div className="text-xs font-semibold text-[#8C6F54] mb-2">
+                  Product Images ({viewingProduct.images?.length || 0} / 5)
+                </div>
+                {!viewingProduct.images || viewingProduct.images.length === 0 ? (
+                  <div className="p-4 rounded-xl bg-[#FAF6F0] border border-[#DEC49E] text-sm text-[#8C6F54]">
+                    No image URLs added.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {viewingProduct.images.slice(0, 5).map((imgUrl, idx) => (
+                      <div key={idx} className="p-2.5 rounded-xl border border-[#DEC49E] bg-[#FAF6F0] flex items-center gap-3">
+                        <img
+                          src={getPreviewImageUrl(imgUrl)}
+                          alt={`${viewingProduct.name} ${idx + 1}`}
+                          className="w-16 h-16 rounded-lg object-cover border border-[#DEC49E] bg-white shrink-0"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-semibold text-[#4B2E1E]">Image #{idx + 1}</div>
+                          <a
+                            href={imgUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs text-[#4B2E1E] underline break-all inline-flex items-center gap-1 mt-0.5 hover:text-[#8C6F54]"
+                          >
+                            <span className="truncate max-w-[180px]">{imgUrl}</span>
+                            <ExternalLink className="w-3 h-3 shrink-0" />
+                          </a>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-3 pt-4 mt-5 border-t border-[#E6D5C1]">
+              <button
+                type="button"
+                onClick={() => {
+                  const p = viewingProduct;
+                  setViewingProduct(null);
+                  openEditProductModal(p);
+                }}
+                className="px-4 py-2 rounded-lg bg-[#4B2E1E] text-[#F8F1E6] text-sm font-semibold hover:bg-[#382216]"
+              >
+                Edit Product
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewingProduct(null)}
+                className="px-4 py-2 rounded-lg border border-[#DEC49E] text-sm text-[#4B2E1E]"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* MODAL: ADD ORDER */}
       {isAddOrderOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-lg bg-white rounded-xl p-6 shadow-xl border border-slate-200 my-8">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-200 mb-5">
-              <h3 className="text-lg font-bold text-slate-900">Add Order</h3>
-              <button type="button" onClick={() => setIsAddOrderOpen(false)} className="p-1.5 rounded-lg hover:bg-slate-100">
+          <div className="w-full max-w-lg bg-white rounded-2xl p-6 shadow-xl border border-[#DEC49E] my-8">
+            <div className="flex items-center justify-between pb-4 border-b border-[#E6D5C1] mb-5">
+              <h3 className="text-lg font-bold text-[#4B2E1E]">Add Order</h3>
+              <button type="button" onClick={() => setIsAddOrderOpen(false)} className="p-1.5 rounded-lg hover:bg-[#FAF6F0]">
                 <X className="w-5 h-5" />
               </button>
             </div>
             <form onSubmit={handleAddOrder} className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Customer Name *</label>
+                  <label className="block text-sm font-medium text-[#4B2E1E] mb-1">Customer Name *</label>
                   <input
                     type="text"
                     required
                     value={orderCustomerName}
                     onChange={(e) => setOrderCustomerName(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                    className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E]"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Phone</label>
+                  <label className="block text-sm font-medium text-[#4B2E1E] mb-1">Phone</label>
                   <input
                     type="text"
                     value={orderCustomerPhone}
                     onChange={(e) => setOrderCustomerPhone(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                    className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E]"
                   />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">City</label>
+                  <label className="block text-sm font-medium text-[#4B2E1E] mb-1">City</label>
                   <input
                     type="text"
                     value={orderCity}
                     onChange={(e) => setOrderCity(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                    className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E]"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">State</label>
+                  <label className="block text-sm font-medium text-[#4B2E1E] mb-1">State</label>
                   <input
                     type="text"
                     value={orderState}
                     onChange={(e) => setOrderState(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                    className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E]"
                   />
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Email (optional)</label>
+                <label className="block text-sm font-medium text-[#4B2E1E] mb-1">Email (optional)</label>
                 <input
                   type="email"
                   value={orderCustomerEmail}
                   onChange={(e) => setOrderCustomerEmail(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E]"
                 />
               </div>
               <div className="grid grid-cols-3 gap-3">
                 <div className="col-span-2">
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Item / Artwork Name *</label>
+                  <label className="block text-sm font-medium text-[#4B2E1E] mb-1">Item / Artwork Name *</label>
                   <input
                     type="text"
                     required
                     value={orderItemName}
                     onChange={(e) => setOrderItemName(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                    className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E]"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Qty *</label>
+                  <label className="block text-sm font-medium text-[#4B2E1E] mb-1">Qty *</label>
                   <input
                     type="number"
                     min="1"
                     required
                     value={orderItemQty}
                     onChange={(e) => setOrderItemQty(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm num-normal"
+                    className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E] num-normal"
                   />
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Total Amount (₹) *</label>
+                <label className="block text-sm font-medium text-[#4B2E1E] mb-1">Total Amount (₹) *</label>
                 <input
                   type="number"
                   min="0"
                   required
                   value={orderTotalAmount}
                   onChange={(e) => setOrderTotalAmount(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm num-normal"
+                  className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E] num-normal"
                 />
               </div>
-              <div className="flex justify-end gap-3 pt-4 border-t border-slate-200">
-                <button type="button" onClick={() => setIsAddOrderOpen(false)} className="px-4 py-2 rounded-lg border border-slate-300 text-sm">
+              <div className="flex justify-end gap-3 pt-4 border-t border-[#E6D5C1]">
+                <button type="button" onClick={() => setIsAddOrderOpen(false)} className="px-4 py-2 rounded-lg border border-[#DEC49E] text-sm text-[#4B2E1E]">
                   Cancel
                 </button>
-                <button type="submit" className="px-5 py-2 rounded-lg bg-slate-900 text-white text-sm font-semibold">
+                <button type="submit" className="px-5 py-2 rounded-lg bg-[#4B2E1E] text-[#F8F1E6] text-sm font-semibold hover:bg-[#382216]">
                   Save Order
                 </button>
               </div>
@@ -1401,13 +1719,13 @@ export default function OwnerPortalPage() {
       {/* MODAL: ADD EXPENSE */}
       {isAddExpenseOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-white rounded-xl p-6 shadow-xl border border-slate-200">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-200 mb-5">
-              <h3 className="text-lg font-bold text-slate-900">Record Expense</h3>
+          <div className="w-full max-w-lg bg-white rounded-2xl p-6 shadow-xl border border-[#DEC49E]">
+            <div className="flex items-center justify-between pb-4 border-b border-[#E6D5C1] mb-5">
+              <h3 className="text-lg font-bold text-[#4B2E1E]">Record Expense</h3>
               <button
                 type="button"
                 onClick={() => setIsAddExpenseOpen(false)}
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+                className="p-1.5 rounded-lg text-[#4B2E1E] hover:bg-[#FAF6F0]"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1415,26 +1733,26 @@ export default function OwnerPortalPage() {
 
             <form onSubmit={handleAddExpense} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Expense Title *</label>
+                <label className="block text-sm font-medium text-[#4B2E1E] mb-1">Expense Title *</label>
                 <input
                   type="text"
                   required
                   value={expenseTitle}
                   onChange={(e) => setExpenseTitle(e.target.value)}
                   placeholder="e.g. Canvas board purchase"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900"
+                  className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E]"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-sm font-medium text-slate-700">Category *</label>
+                    <label className="block text-sm font-medium text-[#4B2E1E]">Category *</label>
                     {expenseCategory !== '__custom__' && (
                       <button
                         type="button"
                         onClick={() => setExpenseCategory('__custom__')}
-                        className="text-xs text-blue-700 underline font-medium"
+                        className="text-xs text-[#4B2E1E] underline font-semibold"
                       >
                         + New
                       </button>
@@ -1446,7 +1764,7 @@ export default function OwnerPortalPage() {
                       setExpenseCategory(e.target.value);
                       if (e.target.value !== '__custom__') setCustomCategoryInput('');
                     }}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900"
+                    className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E]"
                   >
                     {availableExpenseCategories.map((cat) => (
                       <option key={cat} value={cat}>
@@ -1464,7 +1782,7 @@ export default function OwnerPortalPage() {
                         value={customCategoryInput}
                         onChange={(e) => setCustomCategoryInput(e.target.value)}
                         placeholder="New category..."
-                        className="flex-1 px-2.5 py-1.5 border border-slate-300 rounded-lg text-sm"
+                        className="flex-1 px-2.5 py-1.5 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E]"
                       />
                       <button
                         type="button"
@@ -1476,7 +1794,7 @@ export default function OwnerPortalPage() {
                             setCustomCategoryInput('');
                           }
                         }}
-                        className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold"
+                        className="px-3 py-1.5 rounded-lg bg-[#4B2E1E] text-[#F8F1E6] text-xs font-semibold"
                       >
                         Add
                       </button>
@@ -1485,50 +1803,50 @@ export default function OwnerPortalPage() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Amount (₹) *</label>
+                  <label className="block text-sm font-medium text-[#4B2E1E] mb-1">Amount (₹) *</label>
                   <input
                     type="number"
                     required
                     value={expenseAmount}
                     onChange={(e) => setExpenseAmount(e.target.value)}
                     placeholder="7500"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 num-normal"
+                    className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E] num-normal"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Date</label>
+                <label className="block text-sm font-medium text-[#4B2E1E] mb-1">Date</label>
                 <input
                   type="date"
                   value={expenseDate}
                   onChange={(e) => setExpenseDate(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900"
+                  className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E]"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Vendor / Bill Notes</label>
+                <label className="block text-sm font-medium text-[#4B2E1E] mb-1">Vendor / Bill Notes</label>
                 <input
                   type="text"
                   value={expenseNotes}
                   onChange={(e) => setExpenseNotes(e.target.value)}
                   placeholder="Bill number or notes"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900"
+                  className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E]"
                 />
               </div>
 
-              <div className="flex justify-end gap-3 pt-4 border-t border-slate-200">
+              <div className="flex justify-end gap-3 pt-4 border-t border-[#E6D5C1]">
                 <button
                   type="button"
                   onClick={() => setIsAddExpenseOpen(false)}
-                  className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  className="px-4 py-2 rounded-lg border border-[#DEC49E] text-sm font-medium text-[#4B2E1E] hover:bg-[#FAF6F0]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-lg bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800"
+                  className="px-5 py-2 rounded-lg bg-[#4B2E1E] text-[#F8F1E6] text-sm font-semibold hover:bg-[#382216]"
                 >
                   Save Expense
                 </button>
@@ -1541,36 +1859,36 @@ export default function OwnerPortalPage() {
       {/* MODAL: CONFIRM DELIVERY & RECORD EXPENSE */}
       {deliveringOrder && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white rounded-xl p-6 shadow-xl border border-slate-200">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-200 mb-4">
-              <h3 className="text-lg font-bold text-slate-900">Confirm Delivery &amp; Add Expense</h3>
+          <div className="w-full max-w-md bg-white rounded-2xl p-6 shadow-xl border border-[#DEC49E]">
+            <div className="flex items-center justify-between pb-4 border-b border-[#E6D5C1] mb-4">
+              <h3 className="text-lg font-bold text-[#4B2E1E]">Confirm Delivery &amp; Add Expense</h3>
               <button
                 type="button"
                 onClick={() => setDeliveringOrder(null)}
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+                className="p-1.5 rounded-lg text-[#4B2E1E] hover:bg-[#FAF6F0]"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <div className="space-y-4">
-              <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-sm space-y-1">
+              <div className="p-3 bg-[#FAF6F0] rounded-lg border border-[#DEC49E] text-sm space-y-1">
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Order Number:</span>
+                  <span className="text-[#8C6F54]">Order Number:</span>
                   <span className="font-semibold num-normal">#{deliveringOrder.orderNumber}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Customer:</span>
+                  <span className="text-[#8C6F54]">Customer:</span>
                   <span className="font-medium">{deliveringOrder.customerName}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Order Amount:</span>
+                  <span className="text-[#8C6F54]">Order Amount:</span>
                   <span className="font-bold num-normal">{formatINR(deliveringOrder.total)}</span>
                 </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
+                <label className="block text-sm font-medium text-[#4B2E1E] mb-1">
                   Delivery / Courier Expense Amount (₹) *
                 </label>
                 <input
@@ -1578,34 +1896,34 @@ export default function OwnerPortalPage() {
                   required
                   value={deliveryCost}
                   onChange={(e) => setDeliveryCost(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-base font-bold text-slate-900 num-normal"
+                  className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-base font-bold text-[#4B2E1E] num-normal"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Courier Notes</label>
+                <label className="block text-sm font-medium text-[#4B2E1E] mb-1">Courier Notes</label>
                 <input
                   type="text"
                   value={deliveryVendorNotes}
                   onChange={(e) => setDeliveryVendorNotes(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900"
+                  className="w-full px-3 py-2 bg-[#FAF6F0] border border-[#DEC49E] rounded-lg text-sm text-[#4B2E1E]"
                 />
               </div>
 
-              <div className="flex justify-end gap-3 pt-4 border-t border-slate-200">
+              <div className="flex justify-end gap-3 pt-4 border-t border-[#E6D5C1]">
                 <button
                   type="button"
                   onClick={() => setDeliveringOrder(null)}
-                  className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium text-slate-700"
+                  className="px-4 py-2 rounded-lg border border-[#DEC49E] text-sm font-medium text-[#4B2E1E]"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
                   onClick={handleConfirmDeliveryWithExpense}
-                  className="px-4 py-2 rounded-lg bg-emerald-700 text-white text-sm font-semibold hover:bg-emerald-800 flex items-center gap-1.5"
+                  className="px-4 py-2 rounded-lg bg-[#4B2E1E] text-[#F8F1E6] text-sm font-semibold hover:bg-[#382216] flex items-center gap-1.5"
                 >
-                  <PackageCheck className="w-4 h-4" />
+                  <PackageCheck className="w-4 h-4 text-[#D4AF7A]" />
                   <span>Confirm Delivered</span>
                 </button>
               </div>
