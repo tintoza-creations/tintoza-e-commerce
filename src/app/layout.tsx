@@ -3,17 +3,23 @@ import './globals.css';
 import { AuthProvider } from '@/context/AuthContext';
 
 export const metadata: Metadata = {
-  title: 'TINTOZA — Owner Management App',
-  description: 'Owner portal for managing inventory, item counts, products, orders, expenses, clients, and revenue.',
+  title: 'TINTOZA — Handmade Art & Decor',
+  description: 'TINTOZA handmade art & decor shopping store and owner management studio.',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
-    title: 'TINTOZA Owner',
+    title: 'TINTOZA',
   },
   icons: {
-    icon: '/images/logo/logo.png',
-    apple: '/images/logo/logo.png',
+    icon: [
+      { url: '/icons/icon-192x192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icons/icon-512x512.png', sizes: '512x512', type: 'image/png' },
+    ],
+    shortcut: '/icons/icon-192x192.png',
+    apple: [
+      { url: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
+    ],
   },
 };
 
